@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Enqueuer } from '../queue/enqueuer';
 import { Clock } from './clock';
 import { EventStore } from './event-store';
 import { normalizeEvent } from './normalize';
@@ -59,6 +60,7 @@ export class WebhooksService {
   constructor(
     private readonly store: EventStore,
     private readonly clock: Clock,
+    private readonly enqueuer: Enqueuer,
   ) {}
 
   async ingest(deliveryId: string, eventType: string, payload: unknown): Promise<IngestResult> {
@@ -78,6 +80,17 @@ export class WebhooksService {
         throw new ServiceUnavailableException('Database unavailable');
       }
       throw err;
+    }
+
+    // store.insert resolves only after COMMIT, so the job is added after the
+    // event is durable (Req 2.5). Duplicates are enqueued too: BullMQ ignores
+    // the add when the job exists, and it recovers a crash or Redis outage
+    // that happened after an earlier commit (Req 2.1, 2.2).
+    try {
+      await this.enqueuer.enqueue(deliveryId);
+    } catch {
+      // Fixed message: the underlying error may contain the Redis URL (Req 2.6).
+      throw new ServiceUnavailableException('Queue unavailable');
     }
 
     return inserted ? { status: 'accepted', deliveryId } : { status: 'duplicate', deliveryId };

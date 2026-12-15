@@ -13,6 +13,7 @@ import {
 import type { Request, Response } from 'express';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/env';
+import { isValidDeliveryId } from './delivery-id';
 import { verifySignature } from './signature';
 import { IngestResult, WebhooksService } from './webhooks.service';
 
@@ -62,6 +63,11 @@ export class WebhooksController {
     if (typeof eventType !== 'string' || eventType.length === 0) {
       this.reject('missing_event_header', HttpStatus.BAD_REQUEST, deliveryId, eventType);
       throw new BadRequestException('Missing X-GitHub-Event header');
+    }
+    // Runs before any storage, so invalid IDs store nothing (Req 2.7-2.9).
+    if (!isValidDeliveryId(deliveryId)) {
+      this.reject('invalid_delivery_id', HttpStatus.BAD_REQUEST, deliveryId, eventType);
+      throw new BadRequestException('Invalid X-GitHub-Delivery header');
     }
 
     let payload: unknown;

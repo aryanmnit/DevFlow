@@ -1,7 +1,34 @@
-import { ConfigError, DEFAULT_PORT, loadConfig } from '../src/config/env';
+import {
+  ConfigError,
+  DEFAULT_PORT,
+  DEFAULT_QUEUE_BACKOFF_DELAY_MS,
+  loadConfig,
+} from '../src/config/env';
 
 const SECRET = 'super-secret-value-123';
 const DB_URL = 'postgres://devflow:hunter2@localhost:5432/devflow';
+const REDIS_URL = 'redis://:redis-pass-456@localhost:6379';
+const ADMIN_TOKEN = 'admin-token-value-789';
+
+/** A complete valid env; individual tests override or delete fields. */
+function validEnv(overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    GITHUB_WEBHOOK_SECRET: SECRET,
+    DATABASE_URL: DB_URL,
+    REDIS_URL,
+    DLQ_ADMIN_TOKEN: ADMIN_TOKEN,
+  };
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === undefined) {
+      delete env[key];
+    } else {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
+const ALL_VALUES = [SECRET, DB_URL, REDIS_URL, ADMIN_TOKEN];
 
 function captureError(fn: () => unknown): ConfigError {
   try {
@@ -46,24 +73,67 @@ describe('loadConfig', () => {
     expectNoValues(err.message, [SECRET]);
   });
 
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['whitespace', '   '],
+  ])('throws naming REDIS_URL when it is %s', (_label, value) => {
+    const err = captureError(() => loadConfig(validEnv({ REDIS_URL: value })));
+    expect(err.variable).toBe('REDIS_URL');
+    expect(err.message).toContain('REDIS_URL');
+    expectNoValues(err.message, ALL_VALUES);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['whitespace', '   '],
+  ])('throws naming DLQ_ADMIN_TOKEN when it is %s', (_label, value) => {
+    const err = captureError(() => loadConfig(validEnv({ DLQ_ADMIN_TOKEN: value })));
+    expect(err.variable).toBe('DLQ_ADMIN_TOKEN');
+    expect(err.message).toContain('DLQ_ADMIN_TOKEN');
+    expectNoValues(err.message, ALL_VALUES);
+  });
+
   it('throws naming PORT without echoing the value when PORT is invalid', () => {
-    const err = captureError(() =>
-      loadConfig({ GITHUB_WEBHOOK_SECRET: SECRET, DATABASE_URL: DB_URL, PORT: 'not-a-port' }),
-    );
+    const err = captureError(() => loadConfig(validEnv({ PORT: 'not-a-port' })));
     expect(err.message).toContain('PORT');
-    expectNoValues(err.message, [SECRET, DB_URL, 'not-a-port']);
+    expectNoValues(err.message, [...ALL_VALUES, 'not-a-port']);
+  });
+
+  it.each(['abc', '0', '-5', '1.5', '10ms'])(
+    'rejects QUEUE_BACKOFF_DELAY_MS=%p without echoing the value',
+    (value) => {
+      const err = captureError(() => loadConfig(validEnv({ QUEUE_BACKOFF_DELAY_MS: value })));
+      expect(err.variable).toBe('QUEUE_BACKOFF_DELAY_MS');
+      expect(err.message).toContain('QUEUE_BACKOFF_DELAY_MS');
+      expectNoValues(err.message, [...ALL_VALUES, value]);
+    },
+  );
+
+  it('defaults QUEUE_BACKOFF_DELAY_MS to 1000 when unset or empty', () => {
+    expect(DEFAULT_QUEUE_BACKOFF_DELAY_MS).toBe(1000);
+    expect(loadConfig(validEnv()).queueBackoffDelayMs).toBe(1000);
+    expect(loadConfig(validEnv({ QUEUE_BACKOFF_DELAY_MS: '' })).queueBackoffDelayMs).toBe(1000);
+  });
+
+  it('reads QUEUE_BACKOFF_DELAY_MS when set', () => {
+    expect(loadConfig(validEnv({ QUEUE_BACKOFF_DELAY_MS: '200' })).queueBackoffDelayMs).toBe(200);
   });
 
   it('returns config for a valid env', () => {
-    expect(
-      loadConfig({ GITHUB_WEBHOOK_SECRET: SECRET, DATABASE_URL: DB_URL, PORT: '4000' }),
-    ).toEqual({ port: 4000, databaseUrl: DB_URL, webhookSecret: SECRET });
+    expect(loadConfig(validEnv({ PORT: '4000', QUEUE_BACKOFF_DELAY_MS: '250' }))).toEqual({
+      port: 4000,
+      databaseUrl: DB_URL,
+      webhookSecret: SECRET,
+      redisUrl: REDIS_URL,
+      dlqAdminToken: ADMIN_TOKEN,
+      queueBackoffDelayMs: 250,
+    });
   });
 
   it('defaults port to 3000 when PORT is unset', () => {
-    expect(loadConfig({ GITHUB_WEBHOOK_SECRET: SECRET, DATABASE_URL: DB_URL }).port).toBe(
-      DEFAULT_PORT,
-    );
+    expect(loadConfig(validEnv()).port).toBe(DEFAULT_PORT);
     expect(DEFAULT_PORT).toBe(3000);
   });
 });

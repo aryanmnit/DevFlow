@@ -2,9 +2,13 @@ export interface AppConfig {
   port: number;
   databaseUrl: string;
   webhookSecret: string;
+  redisUrl: string; // REDIS_URL, required
+  dlqAdminToken: string; // DLQ_ADMIN_TOKEN, required
+  queueBackoffDelayMs: number; // QUEUE_BACKOFF_DELAY_MS, positive integer, default 1000
 }
 
 export const DEFAULT_PORT = 3000;
+export const DEFAULT_QUEUE_BACKOFF_DELAY_MS = 1000;
 
 /**
  * Raised when required configuration is missing or invalid.
@@ -40,9 +44,29 @@ function parsePort(raw: string | undefined): number {
   return port;
 }
 
+function parsePositiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const trimmed = raw.trim();
+  const value = Number(trimmed);
+  if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(value) || value < 1) {
+    throw new ConfigError(name, 'must be a positive integer');
+  }
+  return value;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const webhookSecret = requireNonEmpty(env, 'GITHUB_WEBHOOK_SECRET');
   const databaseUrl = requireNonEmpty(env, 'DATABASE_URL');
+  const redisUrl = requireNonEmpty(env, 'REDIS_URL');
+  const dlqAdminToken = requireNonEmpty(env, 'DLQ_ADMIN_TOKEN');
   const port = parsePort(env.PORT);
-  return { port, databaseUrl, webhookSecret };
+  const queueBackoffDelayMs = parsePositiveInt(
+    env,
+    'QUEUE_BACKOFF_DELAY_MS',
+    DEFAULT_QUEUE_BACKOFF_DELAY_MS,
+  );
+  return { port, databaseUrl, webhookSecret, redisUrl, dlqAdminToken, queueBackoffDelayMs };
 }

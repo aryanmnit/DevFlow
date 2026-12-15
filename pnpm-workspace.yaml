@@ -4,3 +4,8 @@ packages:
   - apps/worker
   - services/detector
   - simulator
+allowBuilds:
+  cpu-features: false
+  msgpackr-extract: false
+  protobufjs: false
+  ssh2: false

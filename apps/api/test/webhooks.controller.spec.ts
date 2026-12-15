@@ -9,6 +9,8 @@ import { PG_POOL } from '../src/database/database.module';
 import { Clock } from '../src/webhooks/clock';
 import { EventStore, type InsertResult } from '../src/webhooks/event-store';
 import { computeSignature } from '../src/webhooks/signature';
+import { Enqueuer } from '../src/queue/enqueuer';
+import { InMemoryEnqueuer } from './fakes/in-memory-enqueuer';
 import { InMemoryEventStore } from './fakes/in-memory-event-store';
 
 const SECRET = 'test-webhook-secret-7f3a9c';
@@ -18,6 +20,9 @@ const testConfig: AppConfig = {
   port: 0,
   databaseUrl: 'postgres://user:pass@localhost:1/unused',
   webhookSecret: SECRET,
+  redisUrl: 'redis://localhost:1',
+  dlqAdminToken: 'test-admin-token',
+  queueBackoffDelayMs: 1000,
 };
 
 class FixedClock extends Clock {
@@ -49,7 +54,11 @@ class CapturingLogger implements LoggerService {
   fatal = (...args: unknown[]) => this.record(...args);
 }
 
-async function createApp(store: EventStore, logger?: LoggerService): Promise<INestApplication> {
+async function createApp(
+  store: EventStore,
+  logger?: LoggerService,
+  enqueuer: Enqueuer = new InMemoryEnqueuer(),
+): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(APP_CONFIG)
     .useValue(testConfig)
@@ -59,6 +68,9 @@ async function createApp(store: EventStore, logger?: LoggerService): Promise<INe
     .useValue(store)
     .overrideProvider(Clock)
     .useValue(new FixedClock())
+    // No Redis connection in unit tests.
+    .overrideProvider(Enqueuer)
+    .useValue(enqueuer)
     .compile();
 
   const app = moduleRef.createNestApplication({ bodyParser: false });
@@ -174,6 +186,34 @@ describe('WebhooksController (POST /webhooks/github)', () => {
     const res = await signedPost(app, body, { 'X-GitHub-Delivery': 'ws-1' });
     expect(res.status).toBe(202);
     expect(store.get('ws-1')?.payload).toEqual({ zeta: 1, alpha: { b: 2, a: [1, 2] } });
+  });
+
+  it.each([
+    ['a colon', 'a:b'],
+    ['only digits', '12345'],
+    ['more than 128 characters', 'a'.repeat(129)],
+  ])('returns 400 and stores nothing for a delivery ID with %s', async (_label, deliveryId) => {
+    const res = await signedPost(app, '{"a":1}', { 'X-GitHub-Delivery': deliveryId });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Invalid X-GitHub-Delivery header');
+    expect(store.size).toBe(0);
+  });
+
+  it('returns 503 without the Redis URL when the enqueuer fails', async () => {
+    const redisUrl = 'redis://user:pass@host:6379';
+    const enqueuer = new InMemoryEnqueuer();
+    enqueuer.failWith = new Error(`connect ECONNREFUSED ${redisUrl}`);
+    const failing = await createApp(new InMemoryEventStore(), undefined, enqueuer);
+    try {
+      const res = await signedPost(failing, '{"a":1}', { 'X-GitHub-Delivery': 'q-1' });
+      expect(res.status).toBe(503);
+      expect(res.body.message).toBe('Queue unavailable');
+      expect(res.text).not.toContain(redisUrl);
+      expect(res.text).not.toContain('pass');
+      expect(enqueuer.enqueueCalls).toEqual(['q-1']);
+    } finally {
+      await failing.close();
+    }
   });
 
   it('returns 503 when the store cannot reach the database', async () => {

@@ -26,6 +26,7 @@ export const MIGRATIONS = [
   path.join(REPO_ROOT, 'infra', 'database', '001_init.sql'),
   path.join(REPO_ROOT, 'infra', 'database', '002_week2.sql'),
   path.join(REPO_ROOT, 'infra', 'database', '003_week4.sql'),
+  path.join(REPO_ROOT, 'infra', 'database', '004_week5.sql'),
 ];
 
 export const POSTGRES_IMAGE = 'timescale/timescaledb:latest-pg16';
@@ -240,7 +241,7 @@ export class E2eHarness {
     this._queue = new Queue(EVENTS_QUEUE, { connection: this.queueConnection });
   }
 
-  /** Applies 001_init.sql then 002_week2.sql; fails if either errors (Req 1.5, 10.1). */
+  /** Applies MIGRATIONS (001-004) in order; fails if any errors (Req 1.5, 10.1). */
   private async applyMigrations(): Promise<void> {
     const client = new Client({ connectionString: this.databaseUrl });
     await client.connect();

@@ -4,6 +4,9 @@ import { Redis } from 'ioredis';
 import { Pool } from 'pg';
 import { ConfigError, loadWorkerConfig } from './config';
 import { EVENTS_QUEUE } from './constants';
+import { loadCorrelationConfig } from './correlation/config';
+import { correlateIncident } from './correlation/engine';
+import { PgCorrelationStore } from './correlation/store';
 import { DeadLetterWriter, type JobRemover } from './dead-letter-writer';
 import { loadDetectionConfig } from './detection/config';
 import { PgIncidentStore } from './detection/incident-store';
@@ -77,9 +80,12 @@ export async function main(): Promise<void> {
 
   let config;
   let detection;
+  let correlation;
   try {
     config = loadWorkerConfig(process.env);
     detection = loadDetectionConfig(process.env);
+    // Asserts the correlation weights sum to 1.
+    correlation = loadCorrelationConfig(process.env);
   } catch (err) {
     if (err instanceof ConfigError) {
       process.stderr.write(`${err.message}\n`);
@@ -130,8 +136,14 @@ export async function main(): Promise<void> {
   let scheduler: DetectionScheduler | null = null;
   if (detection.scanIntervalMs > 0) {
     detector = new DetectorClient(detection.detectorUrl, detection.detectorTimeoutMs);
+    const correlationStore = new PgCorrelationStore(pool);
     scheduler = new DetectionScheduler(
-      { detector, store: new PgIncidentStore(pool), logger },
+      {
+        detector,
+        store: new PgIncidentStore(pool),
+        logger,
+        correlator: { correlate: (i) => correlateIncident(correlationStore, correlation, i) },
+      },
       {
         intervalMs: detection.scanIntervalMs,
         lookbackMs: detection.scanLookbackMs,

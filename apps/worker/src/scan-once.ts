@@ -1,13 +1,17 @@
 /**
  * One-shot detection over the whole metrics time range (or --from/--to),
  * for evaluation. Records incidents exactly as the scheduler does, then
- * auto-resolves them as of the end of the range.
+ * auto-resolves them as of the end of the range. Each new incident is
+ * correlated as it is created (see correlate-once.js to recompute in onset order).
  *
  *   node dist/scan-once.js [--from ISO] [--to ISO]
  */
 import { DetectorClient } from '@devflow/detector';
 import { Pool } from 'pg';
 import { ConfigError } from './config';
+import { loadCorrelationConfig } from './correlation/config';
+import { correlateIncident, type IncidentRef } from './correlation/engine';
+import { PgCorrelationStore } from './correlation/store';
 import { loadDetectionConfig } from './detection/config';
 import { PgIncidentStore } from './detection/incident-store';
 import { scanRange } from './detection/scanner';
@@ -30,6 +34,7 @@ function parseDate(name: string, raw: string): Date {
 async function main(): Promise<void> {
   const logger = new Logger();
   const config = loadDetectionConfig(process.env);
+  const correlation = loadCorrelationConfig(process.env);
   const pool = new Pool({ connectionString: config.databaseUrl });
   const detector = new DetectorClient(config.detectorUrl, config.detectorTimeoutMs);
   try {
@@ -40,7 +45,9 @@ async function main(): Promise<void> {
     const to = toArg ? parseDate('--to', toArg) : rows[0]?.max;
     if (!from || !to) throw new UsageError('metrics table is empty; load the simulator data first');
     const started = process.hrtime.bigint();
-    const r = await scanRange({ detector, store: new PgIncidentStore(pool), logger }, from, to, config.resolveQuietMs);
+    const correlationStore = new PgCorrelationStore(pool);
+    const correlator = { correlate: (i: IncidentRef) => correlateIncident(correlationStore, correlation, i) };
+    const r = await scanRange({ detector, store: new PgIncidentStore(pool), logger, correlator }, from, to, config.resolveQuietMs);
     const seconds = Number(process.hrtime.bigint() - started) / 1e9;
     logger.info('one-shot scan complete', {
       from: from.toISOString(),
@@ -48,7 +55,7 @@ async function main(): Promise<void> {
       ...r,
       seconds: Number(seconds.toFixed(2)),
     });
-    if (r.failedSeries > 0) process.exitCode = 1;
+    if (r.failedSeries > 0 || r.correlationFailures > 0) process.exitCode = 1;
   } finally {
     detector.close();
     await pool.end();

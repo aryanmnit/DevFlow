@@ -1,4 +1,5 @@
 import type { DetectRequest, DetectResult } from '@devflow/detector';
+import type { CorrelationResult, IncidentRef } from '../correlation/engine';
 import type { Logger } from '../logger';
 import type { IncidentStore } from './incident-store';
 import { resolveOpenIncidents } from './resolver';
@@ -10,6 +11,19 @@ export interface DetectorPort {
   detectAnomalies(req: DetectRequest): Promise<DetectResult>;
 }
 
+/** Runs the correlation engine for a newly created incident. */
+export interface IncidentCorrelator {
+  correlate(incident: IncidentRef): Promise<CorrelationResult>;
+}
+
+export interface ScanDeps {
+  detector: DetectorPort;
+  store: IncidentStore;
+  logger: Logger;
+  /** Optional; when set, every created incident is correlated right away. */
+  correlator?: IncidentCorrelator;
+}
+
 export interface ScanResult {
   series: number;
   failedSeries: number;
@@ -18,6 +32,8 @@ export interface ScanResult {
   incidentsCreated: number;
   anomaliesLinked: number;
   incidentsResolved: number;
+  incidentsCorrelated: number;
+  correlationFailures: number;
 }
 
 function errorFields(err: unknown): { error: string; code?: number } {
@@ -32,12 +48,12 @@ function errorFields(err: unknown): { error: string; code?: number } {
  * A failing series is logged and skipped so one bad call does not stop the scan.
  */
 export async function scanRange(
-  deps: { detector: DetectorPort; store: IncidentStore; logger: Logger },
+  deps: ScanDeps,
   from: Date,
   to: Date,
   resolveQuietMs: number,
 ): Promise<ScanResult> {
-  const result: ScanResult = { series: 0, failedSeries: 0, points: 0, anomalies: 0, incidentsCreated: 0, anomaliesLinked: 0, incidentsResolved: 0 };
+  const result: ScanResult = { series: 0, failedSeries: 0, points: 0, anomalies: 0, incidentsCreated: 0, anomaliesLinked: 0, incidentsResolved: 0, incidentsCorrelated: 0, correlationFailures: 0 };
   for (const serviceId of await deps.store.listServiceIds()) {
     for (const metric of DETECTION_METRICS) {
       result.series++;
@@ -62,6 +78,22 @@ export async function scanRange(
         if (outcome === 'created') {
           result.incidentsCreated++;
           deps.logger.info('incident opened', { dedupeKey, score: Number(anomaly.score.toFixed(2)) });
+          if (deps.correlator && incidentId !== null) {
+            try {
+              const c = await deps.correlator.correlate({ id: incidentId, serviceId, metric, onsetAt: anomaly.onsetAt });
+              result.incidentsCorrelated++;
+              deps.logger.info('incident correlated', {
+                incidentId,
+                answer: c.answer,
+                suspects: c.suspects.length,
+                topEventId: c.suspects[0]?.eventId,
+                topScore: c.suspects[0] ? Number(c.suspects[0].score.toFixed(3)) : null,
+              });
+            } catch (err) {
+              result.correlationFailures++;
+              deps.logger.error('correlation failed', { incidentId, ...errorFields(err) });
+            }
+          }
         } else if (outcome === 'linked') {
           result.anomaliesLinked++;
           deps.logger.info('anomaly linked to open incident', { dedupeKey, incidentId });

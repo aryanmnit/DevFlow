@@ -1,6 +1,4 @@
-import type { Logger } from '../logger';
-import type { IncidentStore } from './incident-store';
-import { scanRange, type DetectorPort } from './scanner';
+import { scanRange, type ScanDeps } from './scanner';
 
 export interface SchedulerOptions {
   intervalMs: number;
@@ -18,7 +16,7 @@ export class DetectionScheduler {
   private stopped = false;
 
   constructor(
-    private readonly deps: { detector: DetectorPort; store: IncidentStore; logger: Logger },
+    private readonly deps: ScanDeps,
     private readonly opts: SchedulerOptions,
     private readonly now: () => number = Date.now,
   ) {}
@@ -31,7 +29,7 @@ export class DetectionScheduler {
     const to = this.now();
     try {
       const r = await scanRange(this.deps, new Date(to - this.opts.lookbackMs), new Date(to), this.opts.resolveQuietMs);
-      if (r.incidentsCreated > 0 || r.incidentsResolved > 0 || r.failedSeries > 0) {
+      if (r.incidentsCreated > 0 || r.incidentsResolved > 0 || r.failedSeries > 0 || r.correlationFailures > 0) {
         this.deps.logger.info('detection scan', { ...r });
       }
     } catch (err) {

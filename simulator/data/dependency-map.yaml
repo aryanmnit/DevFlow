@@ -1,0 +1,11 @@
+# Directed call graph used for blast-radius scoring.
+# An edge "from -> to" means `from` calls `to`, so a fault in `to` can
+# surface as errors or latency in `from`.
+# Must agree with depends_on in services.yaml (checked by the simulator tests).
+edges:
+  - { from: user, to: database }
+  - { from: payment, to: database }
+  - { from: payment, to: user }
+  - { from: order, to: database }
+  - { from: order, to: user }
+  - { from: order, to: payment }

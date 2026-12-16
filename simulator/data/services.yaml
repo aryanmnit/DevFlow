@@ -1,0 +1,30 @@
+# Service map for the simulated demo application.
+# path_patterns: glob patterns (relative to the repo root) owned by the service.
+#   Used for service-overlap scoring.
+# depends_on: names of services this service calls. The seed script resolves
+#   them to services.id values.
+repository:
+  github_id: 900001
+  full_name: devflow-sim/shop
+
+services:
+  - name: database
+    path_patterns:
+      - "db/**"
+      - "services/database/**"
+    depends_on: []
+
+  - name: user
+    path_patterns:
+      - "services/user/**"
+    depends_on: [database]
+
+  - name: payment
+    path_patterns:
+      - "services/payment/**"
+    depends_on: [database, user]
+
+  - name: order
+    path_patterns:
+      - "services/order/**"
+    depends_on: [database, user, payment]

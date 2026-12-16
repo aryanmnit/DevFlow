@@ -4,6 +4,7 @@ packages:
   - apps/worker
   - services/detector
   - simulator
+  - eval
 allowBuilds:
   cpu-features: false
   msgpackr-extract: false

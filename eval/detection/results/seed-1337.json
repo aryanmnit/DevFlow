@@ -1,0 +1,16 @@
+{
+  "seed": 1337,
+  "toleranceMin": 5,
+  "scenarios": 26,
+  "detections": 38,
+  "incidents": 38,
+  "tp": 38,
+  "fp": 0,
+  "harmlessFp": 0,
+  "primaryHit": 22,
+  "primaryN": 22,
+  "secondaryHit": 16,
+  "secondaryN": 21,
+  "meanDelayS": 21.1,
+  "threshold": 6
+}

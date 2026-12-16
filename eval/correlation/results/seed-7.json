@@ -1,0 +1,32 @@
+{
+  "seed": 7,
+  "toleranceMin": 5,
+  "threshold": 0.3,
+  "primaryWithCause": {
+    "n": 21,
+    "top1": 18,
+    "top3": 21
+  },
+  "noCause": {
+    "n": 1,
+    "top1": 0,
+    "top3": 0
+  },
+  "competing": {
+    "n": 5,
+    "top1": 3,
+    "top3": 5
+  },
+  "secondary": {
+    "n": 16,
+    "top1": 9,
+    "top3": 15
+  },
+  "harmless": {
+    "scenarios": 4,
+    "incidentsInWindow": 0,
+    "blamedTop1": 0
+  },
+  "unmatchedIncidents": 0,
+  "notDetected": 0
+}

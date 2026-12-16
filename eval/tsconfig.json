@@ -7,6 +7,6 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "include": ["detection/**/*.ts"],
+  "include": ["detection/**/*.ts", "correlation/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package devflow.detector.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Rolling median / MAD anomaly detection over the metrics hypertable.
+service Detector {
+  rpc DetectAnomalies(DetectAnomaliesRequest) returns (DetectAnomaliesResponse);
+}
+
+message DetectAnomaliesRequest {
+  int64 service_id = 1;
+  // Metric name as stored in metrics.name: "error_rate" or "latency_p95_ms".
+  string metric = 2;
+  // Points with time in [from, to] are evaluated. The detector also reads the
+  // trailing baseline window before `from`.
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+}
+
+message EvidencePoint {
+  google.protobuf.Timestamp time = 1;
+  double value = 2;
+  double score = 3;
+}
+
+message EvidenceWindow {
+  google.protobuf.Timestamp from = 1;          // onset
+  google.protobuf.Timestamp to = 2;            // last above-threshold point
+  google.protobuf.Timestamp baseline_from = 3; // start of the baseline window at onset
+  repeated EvidencePoint points = 4;           // series around the anomaly, with scores
+}
+
+message Anomaly {
+  double score = 1;   // peak |observed - median| / (1.4826 * MAD)
+  int64 service_id = 2;
+  string metric = 3;
+  google.protobuf.Timestamp onset_at = 4;
+  google.protobuf.Timestamp end_at = 5;
+  double baseline = 6; // rolling median at onset
+  double observed = 7; // value at the peak score
+  double mad = 8;      // raw MAD at onset
+  double scale = 9;    // 1.4826 * floored MAD at onset
+  double threshold = 10;
+  bool ongoing = 11;   // still above threshold at `to`
+  EvidenceWindow evidence = 12;
+}
+
+message DetectAnomaliesResponse {
+  repeated Anomaly anomalies = 1;
+  int64 points_processed = 2;
+}

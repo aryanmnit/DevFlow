@@ -1,0 +1,42 @@
+# Correlation engine weights (apps/worker/src/correlation).
+# The five signal weights must sum to 1; the worker refuses to start otherwise.
+# Lookback window, temporal decay and the "no deployment" threshold are env
+# settings: CORRELATION_LOOKBACK_MS, CORRELATION_TAU_MS, CORRELATION_THRESHOLD.
+weights:
+  temporal: 0.35
+  service_overlap: 0.30
+  change_risk: 0.15
+  blast_radius: 0.10
+  historical: 0.10
+
+# Change risk = sum of factor weights times factor values (each 0-1).
+# These weights must also sum to 1.
+change_risk:
+  factors:
+    lines: 0.30      # log(1 + lines) / log(1 + lines_cap), capped at 1
+    migration: 0.25  # any changed file matches migration_patterns
+    config: 0.20     # any changed file matches config_patterns
+    failed_check: 0.15
+    skipped_check: 0.10
+  lines_cap: 1000
+  migration_patterns:
+    - "**/migrations/**"
+    - "**/migrate/**"
+  config_patterns:
+    - "**/config/**"
+    - "**/*.yaml"
+    - "**/*.yml"
+    - "**/*.env"
+    - "**/.env*"
+    - "**/*.toml"
+    - "**/*.ini"
+
+# Blast radius = decay ^ (dependency distance); 1 for the same service.
+blast_radius:
+  decay: 0.5
+
+# Historical: prior incidents within history_days whose top suspect (at or
+# above the threshold) shares the author, a changed service, or a file path.
+# Each match type scores 1 - 0.5^n for n matches; the signal is their mean.
+historical:
+  history_days: 30

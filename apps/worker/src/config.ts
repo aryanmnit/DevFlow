@@ -32,7 +32,7 @@ export class ConfigError extends Error {
   }
 }
 
-function requireNonEmpty(env: NodeJS.ProcessEnv, name: string): string {
+export function requireNonEmpty(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];
   if (value === undefined || value.trim() === '') {
     throw new ConfigError(name, 'is missing or empty');
@@ -40,7 +40,7 @@ function requireNonEmpty(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
-function parseInteger(
+export function parseInteger(
   env: NodeJS.ProcessEnv,
   name: string,
   fallback: number,

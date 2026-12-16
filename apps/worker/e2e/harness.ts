@@ -25,6 +25,7 @@ export const WORKER_ENTRY = path.join(REPO_ROOT, 'apps', 'worker', 'dist', 'main
 export const MIGRATIONS = [
   path.join(REPO_ROOT, 'infra', 'database', '001_init.sql'),
   path.join(REPO_ROOT, 'infra', 'database', '002_week2.sql'),
+  path.join(REPO_ROOT, 'infra', 'database', '003_week4.sql'),
 ];
 
 export const POSTGRES_IMAGE = 'timescale/timescaledb:latest-pg16';

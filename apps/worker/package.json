@@ -7,11 +7,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
+    "scan:once": "node dist/scan-once.js",
     "test": "jest --passWithNoTests",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test:e2e": "pnpm -w run build && jest -c jest.e2e.config.js"
   },
   "dependencies": {
+    "@devflow/detector": "workspace:*",
     "bullmq": "^6.7.14",
     "ioredis": "^6.1.1",
     "pg": "^8.16.3"

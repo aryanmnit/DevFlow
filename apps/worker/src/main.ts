@@ -1,9 +1,13 @@
+import { DetectorClient } from '@devflow/detector';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { Pool } from 'pg';
 import { ConfigError, loadWorkerConfig } from './config';
 import { EVENTS_QUEUE } from './constants';
 import { DeadLetterWriter, type JobRemover } from './dead-letter-writer';
+import { loadDetectionConfig } from './detection/config';
+import { PgIncidentStore } from './detection/incident-store';
+import { DetectionScheduler } from './detection/scheduler';
 import { createJobHandler, type EventJobData } from './job-handler';
 import { Logger } from './logger';
 import { EventProcessor } from './processor';
@@ -72,8 +76,10 @@ export async function main(): Promise<void> {
   const logger = new Logger();
 
   let config;
+  let detection;
   try {
     config = loadWorkerConfig(process.env);
+    detection = loadDetectionConfig(process.env);
   } catch (err) {
     if (err instanceof ConfigError) {
       process.stderr.write(`${err.message}\n`);
@@ -119,6 +125,22 @@ export async function main(): Promise<void> {
   worker.on('failed', (job, err) => void onFailed(job, err));
   worker.on('error', (err) => logger.error('worker error', { error: errorName(err) }));
 
+  // Anomaly detection scheduler; DETECTOR_SCAN_INTERVAL_MS=0 disables it.
+  let detector: DetectorClient | null = null;
+  let scheduler: DetectionScheduler | null = null;
+  if (detection.scanIntervalMs > 0) {
+    detector = new DetectorClient(detection.detectorUrl, detection.detectorTimeoutMs);
+    scheduler = new DetectionScheduler(
+      { detector, store: new PgIncidentStore(pool), logger },
+      {
+        intervalMs: detection.scanIntervalMs,
+        lookbackMs: detection.scanLookbackMs,
+        resolveQuietMs: detection.resolveQuietMs,
+      },
+    );
+    scheduler.start();
+  }
+
   let shuttingDown = false;
   const shutdown = (signal: NodeJS.Signals): void => {
     if (shuttingDown) {
@@ -129,6 +151,8 @@ export async function main(): Promise<void> {
     logger.info('shutting down', { signal });
     void (async () => {
       try {
+        await scheduler?.stop(); // waits for a running scan
+        detector?.close();
         await worker.close(); // waits for active jobs
         await queue.close();
         await connection.quit();
@@ -148,6 +172,7 @@ export async function main(): Promise<void> {
     queue: EVENTS_QUEUE,
     concurrency: config.concurrency,
     lockDurationMs: config.lockDurationMs,
+    detectorScanIntervalMs: detection.scanIntervalMs,
   });
 
   // Req 6.8: dead-letter any job that failed while no worker was recording it.

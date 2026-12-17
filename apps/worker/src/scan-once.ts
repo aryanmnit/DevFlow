@@ -15,6 +15,7 @@ import { PgCorrelationStore } from './correlation/store';
 import { loadDetectionConfig } from './detection/config';
 import { PgIncidentStore } from './detection/incident-store';
 import { scanRange } from './detection/scanner';
+import { createProvider, IncidentCopilot, loadLlmConfig, PgCopilotStore } from './llm';
 import { Logger } from './logger';
 
 /** Errors whose message is safe to print (no connection details). */
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
   const logger = new Logger();
   const config = loadDetectionConfig(process.env);
   const correlation = loadCorrelationConfig(process.env);
+  const llm = loadLlmConfig(process.env);
   const pool = new Pool({ connectionString: config.databaseUrl });
   const detector = new DetectorClient(config.detectorUrl, config.detectorTimeoutMs);
   try {
@@ -47,7 +49,8 @@ async function main(): Promise<void> {
     const started = process.hrtime.bigint();
     const correlationStore = new PgCorrelationStore(pool);
     const correlator = { correlate: (i: IncidentRef) => correlateIncident(correlationStore, correlation, i) };
-    const r = await scanRange({ detector, store: new PgIncidentStore(pool), logger, correlator }, from, to, config.resolveQuietMs);
+    const copilot = new IncidentCopilot({ store: new PgCopilotStore(pool), provider: createProvider(llm), logger });
+    const r = await scanRange({ detector, store: new PgIncidentStore(pool), logger, correlator, copilot }, from, to, config.resolveQuietMs);
     const seconds = Number(process.hrtime.bigint() - started) / 1e9;
     logger.info('one-shot scan complete', {
       from: from.toISOString(),

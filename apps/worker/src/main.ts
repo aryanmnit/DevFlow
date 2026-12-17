@@ -12,6 +12,7 @@ import { loadDetectionConfig } from './detection/config';
 import { PgIncidentStore } from './detection/incident-store';
 import { DetectionScheduler } from './detection/scheduler';
 import { createJobHandler, type EventJobData } from './job-handler';
+import { createProvider, IncidentCopilot, loadLlmConfig, PgCopilotStore, type LlmConfig } from './llm';
 import { Logger } from './logger';
 import { EventProcessor } from './processor';
 import { reconcileFailedJobs, type DeadLetterSink } from './reconciler';
@@ -81,11 +82,13 @@ export async function main(): Promise<void> {
   let config;
   let detection;
   let correlation;
+  let llm: LlmConfig;
   try {
     config = loadWorkerConfig(process.env);
     detection = loadDetectionConfig(process.env);
     // Asserts the correlation weights sum to 1.
     correlation = loadCorrelationConfig(process.env);
+    llm = loadLlmConfig(process.env);
   } catch (err) {
     if (err instanceof ConfigError) {
       process.stderr.write(`${err.message}\n`);
@@ -143,6 +146,7 @@ export async function main(): Promise<void> {
         store: new PgIncidentStore(pool),
         logger,
         correlator: { correlate: (i) => correlateIncident(correlationStore, correlation, i) },
+        copilot: new IncidentCopilot({ store: new PgCopilotStore(pool), provider: createProvider(llm), logger }),
       },
       {
         intervalMs: detection.scanIntervalMs,
@@ -185,6 +189,8 @@ export async function main(): Promise<void> {
     concurrency: config.concurrency,
     lockDurationMs: config.lockDurationMs,
     detectorScanIntervalMs: detection.scanIntervalMs,
+    llmProvider: llm.provider,
+    llmModel: llm.provider === 'openai' ? llm.model : 'mock',
   });
 
   // Req 6.8: dead-letter any job that failed while no worker was recording it.

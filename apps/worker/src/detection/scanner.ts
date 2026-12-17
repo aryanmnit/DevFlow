@@ -16,12 +16,19 @@ export interface IncidentCorrelator {
   correlate(incident: IncidentRef): Promise<CorrelationResult>;
 }
 
+/** Runs the AI copilot for an incident whose suspects were just stored. */
+export interface IncidentSummarizer {
+  summarize(incidentId: string): Promise<{ outcome: string }>;
+}
+
 export interface ScanDeps {
   detector: DetectorPort;
   store: IncidentStore;
   logger: Logger;
   /** Optional; when set, every created incident is correlated right away. */
   correlator?: IncidentCorrelator;
+  /** Optional; when set, runs after the correlator stores suspects for a new incident. */
+  copilot?: IncidentSummarizer;
 }
 
 export interface ScanResult {
@@ -34,6 +41,10 @@ export interface ScanResult {
   incidentsResolved: number;
   incidentsCorrelated: number;
   correlationFailures: number;
+  /** Summaries stored (validated or not). */
+  incidentsSummarized: number;
+  /** Copilot runs that stored nothing (provider error, unusable response) or threw. */
+  summaryFailures: number;
 }
 
 function errorFields(err: unknown): { error: string; code?: number } {
@@ -53,7 +64,7 @@ export async function scanRange(
   to: Date,
   resolveQuietMs: number,
 ): Promise<ScanResult> {
-  const result: ScanResult = { series: 0, failedSeries: 0, points: 0, anomalies: 0, incidentsCreated: 0, anomaliesLinked: 0, incidentsResolved: 0, incidentsCorrelated: 0, correlationFailures: 0 };
+  const result: ScanResult = { series: 0, failedSeries: 0, points: 0, anomalies: 0, incidentsCreated: 0, anomaliesLinked: 0, incidentsResolved: 0, incidentsCorrelated: 0, correlationFailures: 0, incidentsSummarized: 0, summaryFailures: 0 };
   for (const serviceId of await deps.store.listServiceIds()) {
     for (const metric of DETECTION_METRICS) {
       result.series++;
@@ -89,6 +100,16 @@ export async function scanRange(
                 topEventId: c.suspects[0]?.eventId,
                 topScore: c.suspects[0] ? Number(c.suspects[0].score.toFixed(3)) : null,
               });
+              if (deps.copilot && c.written) {
+                try {
+                  const s = await deps.copilot.summarize(incidentId);
+                  if (s.outcome === 'validated' || s.outcome === 'unverified') result.incidentsSummarized++;
+                  else result.summaryFailures++;
+                } catch (err) {
+                  result.summaryFailures++;
+                  deps.logger.error('copilot run failed', { incidentId, ...errorFields(err) });
+                }
+              }
             } catch (err) {
               result.correlationFailures++;
               deps.logger.error('correlation failed', { incidentId, ...errorFields(err) });

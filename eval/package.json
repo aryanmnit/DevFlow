@@ -8,10 +8,12 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "detection": "node dist/detection/evaluate.js",
     "detection:bench": "node dist/detection/bench.js",
-    "correlation": "node dist/correlation/evaluate.js"
+    "correlation": "node dist/correlation/evaluate.js",
+    "ai": "node dist/ai/evaluate.js"
   },
   "dependencies": {
     "@devflow/detector": "workspace:*",
+    "@devflow/worker": "workspace:*",
     "pg": "^8.16.3"
   },
   "devDependencies": {

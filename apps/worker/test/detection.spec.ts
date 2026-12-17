@@ -121,6 +121,37 @@ describe('scanRange', () => {
     expect(r).toMatchObject({ series: 4, failedSeries: 1, points: 30, anomalies: 1, incidentsCreated: 1 });
     expect(lines.some((l) => l.includes('detector call failed') && l.includes('code=14') && !l.includes('boom'))).toBe(true);
   });
+
+  it('runs the copilot only after suspects are stored for a new incident', async () => {
+    const detector = {
+      async detectAnomalies(req: DetectRequest): Promise<DetectResult> {
+        const anomalies = req.metric === 'error_rate' ? [anomaly(req.serviceId, T0 + 60_000)] : [];
+        return { anomalies, pointsProcessed: 1 };
+      },
+    };
+    const order: string[] = [];
+    const correlator = {
+      async correlate(i: { id: string; serviceId: string }) {
+        order.push(`correlate ${i.serviceId}`);
+        // Service 2's suspects already existed, so nothing was written.
+        return { incidentId: i.id, answer: 'deployment' as const, suspects: [], written: i.serviceId === '1' };
+      },
+    };
+    const copilot = {
+      async summarize(id: string) {
+        order.push(`summarize ${id.split(':')[0]}`);
+        return { outcome: 'validated' };
+      },
+    };
+    const r = await scanRange(
+      { detector, store: new FakeStore(), logger: new Logger(() => undefined), correlator, copilot },
+      new Date(T0),
+      new Date(T0 + 3_600_000),
+      300_000,
+    );
+    expect(order).toEqual(['correlate 1', 'summarize 1', 'correlate 2']);
+    expect(r).toMatchObject({ incidentsCorrelated: 2, incidentsSummarized: 1, summaryFailures: 0 });
+  });
 });
 
 /** In-memory IncidentTx with the same unique constraints as the schema. */

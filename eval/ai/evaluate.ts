@@ -16,7 +16,11 @@
  *
  * Writes a summary row to the database for every successful call, like the worker.
  *
- *   node dist/ai/evaluate.js [--tolerance-min 5] [--no-write]
+ * Results go to results/seed-N-<provider>.json, so mock and real-model rows sit side by side.
+ * --expect-provider openai|mock exits before any call if the environment resolves to another
+ * provider (for example a missing LLM_API_KEY falling back to the mock).
+ *
+ *   node dist/ai/evaluate.js [--tolerance-min 5] [--expect-provider openai] [--no-write]
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -85,6 +89,8 @@ interface Count {
 
 export interface SeedAiResult {
   seed: number;
+  /** UTC date of the run. */
+  date: string;
   provider: 'mock' | 'openai';
   models: string[];
   toleranceMin: number;
@@ -168,6 +174,10 @@ async function main(): Promise<void> {
   const gt = JSON.parse(fs.readFileSync(GROUND_TRUTH, 'utf8')) as GroundTruth;
   const llm = loadLlmConfig(process.env);
   const provider = createProvider(llm);
+  const expected = arg('--expect-provider');
+  if (expected !== undefined && expected !== provider.kind) {
+    throw new Error(`--expect-provider ${expected}, but the environment resolves to ${provider.kind}`);
+  }
   // Copilot logs outcomes only; keep warnings and errors, drop per-call info lines.
   const logger = new Logger((level, line) => {
     if (level !== 'info') process.stderr.write(`${line}\n`);
@@ -224,6 +234,7 @@ async function main(): Promise<void> {
   const storedCases = cases.filter((c) => c.agrees !== null);
   const result: SeedAiResult = {
     seed: gt.seed,
+    date: new Date().toISOString().slice(0, 10),
     provider: provider.kind,
     models: [...models].sort(),
     toleranceMin,
@@ -267,26 +278,30 @@ async function main(): Promise<void> {
 
   if (process.argv.includes('--no-write')) return;
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
-  fs.writeFileSync(path.join(RESULTS_DIR, `seed-${result.seed}.json`), `${JSON.stringify(result, null, 2)}\n`);
+  fs.writeFileSync(path.join(RESULTS_DIR, `seed-${result.seed}-${result.provider}.json`), `${JSON.stringify(result, null, 2)}\n`);
   writeSection('ai-evaluation', section());
 }
 
 function section(): string {
   const results = fs
     .readdirSync(RESULTS_DIR)
-    .filter((f) => /^seed-\d+\.json$/.test(f))
+    .filter((f) => /^seed-\d+-(mock|openai)\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(path.join(RESULTS_DIR, f), 'utf8')) as SeedAiResult)
-    .sort((a, b) => (a.seed === 42 ? -1 : b.seed === 42 ? 1 : a.seed - b.seed));
+    .sort(
+      (a, b) =>
+        (a.provider === b.provider ? 0 : a.provider === 'mock' ? -1 : 1) ||
+        (a.seed === 42 ? -1 : b.seed === 42 ? 1 : a.seed - b.seed),
+    );
   const allMock = results.every((r) => r.provider === 'mock');
   const rows = results.map((r) => {
-    const failures = r.outcomes.invalid_json + r.outcomes.invalid_schema + r.outcomes.provider_error;
+    const o = r.outcomes;
     const nc = r.noCause.map((n) => (n.hedged ? 'yes' : 'no')).join(', ') || '-';
     const label = r.provider === 'mock' ? 'mock (pipeline check)' : `${r.provider}`;
-    return `| ${r.seed} | ${label} | ${r.models.join(', ') || '-'} | ${pct(r.engineTop1)} | ${pct(r.aiTop1)} | ${pct(r.agreement)} | ${rate(r.citations.invalid, r.citations.total)} | ${r.outcomes.unverified} | ${failures} | ${nc} |`;
+    return `| ${r.seed} | ${r.date} | ${label} | ${r.models.join(', ') || '-'} | ${pct(r.engineTop1)} | ${pct(r.aiTop1)} | ${pct(r.agreement)} | ${rate(r.citations.invalid, r.citations.total)} | ${o.unverified} | ${o.invalid_schema} | ${o.invalid_json} | ${o.provider_error} | ${nc} |`;
   });
   return `## AI copilot evaluation${allMock ? ': pipeline check (mock provider)' : ''}
 
-Produced by \`eval/ai/evaluate.ts\` on ${new Date().toISOString().slice(0, 10)}. Raw numbers and per-case results: \`eval/ai/results/seed-N.json\`.
+Produced by \`eval/ai/evaluate.ts\`. Raw numbers and per-case results: \`eval/ai/results/seed-N-<provider>.json\`.
 ${
   allMock
     ? `
@@ -309,12 +324,14 @@ Rows labeled "mock (pipeline check)" use the mock provider and are not AI accura
   the threshold, else null), over stored summaries.
 - Invalid citation rate: cited ids (and non-null suspect ids) not in the evidence allow-list.
 - Unverified: summaries stored with \`validated = false\`.
-- Failures: invalid JSON + schema-invalid + provider errors (nothing stored).
+- Schema-invalid, invalid JSON, provider errors: responses that failed (nothing stored).
+  The schema is strict: exact keys at every level, no extra fields.
 - No-cause: for the scenario with no causal deployment, whether the AI answered
   \`suspect_id: null\` or low confidence.
+- Model: the name the gateway reported in its responses.
 
-| Seed | Provider | Model | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Failures | No-cause: null or low |
-|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| Seed | Date | Provider | Model | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | Invalid JSON | Provider errors | No-cause: null or low |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
 ${rows.join('\n')}
 
 Caveat: synthetic data from the same simulator as the correlation evaluation.`;

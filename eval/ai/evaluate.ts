@@ -16,7 +16,7 @@
  *
  * Writes a summary row to the database for every successful call, like the worker.
  *
- * Results go to results/seed-N-<provider>.json, so mock and real-model rows sit side by side.
+ * Results go to results/seed-N-mock.json or results/seed-N-openai-<model>.json, so mock and real-model rows sit side by side.
  * --expect-provider openai|mock exits before any call if the environment resolves to another
  * provider (for example a missing LLM_API_KEY falling back to the mock).
  *
@@ -92,6 +92,8 @@ export interface SeedAiResult {
   /** UTC date of the run. */
   date: string;
   provider: 'mock' | 'openai';
+  /** Host of LLM_BASE_URL for real-model runs. */
+  gateway?: string;
   models: string[];
   toleranceMin: number;
   primaryCases: number;
@@ -169,6 +171,11 @@ function matchPrimary(gt: GroundTruth, incidents: Incident[], tol: number): Effe
 }
 
 async function main(): Promise<void> {
+  // --report-only: rebuild the docs section from saved results, no model calls.
+  if (process.argv.includes('--report-only')) {
+    writeSection('ai-evaluation', section());
+    return;
+  }
   const toleranceMin = Number(arg('--tolerance-min') ?? '5');
   if (!Number.isFinite(toleranceMin) || toleranceMin < 0) throw new Error('--tolerance-min must be a non-negative number');
   const gt = JSON.parse(fs.readFileSync(GROUND_TRUTH, 'utf8')) as GroundTruth;
@@ -236,6 +243,7 @@ async function main(): Promise<void> {
     seed: gt.seed,
     date: new Date().toISOString().slice(0, 10),
     provider: provider.kind,
+    ...(llm.provider === 'openai' ? { gateway: new URL(llm.baseUrl).host } : {}),
     models: [...models].sort(),
     toleranceMin,
     primaryCases: cases.length,
@@ -278,30 +286,58 @@ async function main(): Promise<void> {
 
   if (process.argv.includes('--no-write')) return;
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
-  fs.writeFileSync(path.join(RESULTS_DIR, `seed-${result.seed}-${result.provider}.json`), `${JSON.stringify(result, null, 2)}\n`);
+  fs.writeFileSync(path.join(RESULTS_DIR, resultFile(result)), `${JSON.stringify(result, null, 2)}\n`);
   writeSection('ai-evaluation', section());
+}
+
+/** seed-N-mock.json, or seed-N-openai-<model slug>.json so runs of different models are kept. */
+function resultFile(r: SeedAiResult): string {
+  if (r.provider === 'mock') return `seed-${r.seed}-mock.json`;
+  const slug = (r.models.join('+') || 'unknown').toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '');
+  return `seed-${r.seed}-openai-${slug}.json`;
+}
+
+/** One line per real model: gateway, seeds run, and whether it is a single seed. */
+function realModelNotes(results: readonly SeedAiResult[]): string {
+  const by = new Map<string, SeedAiResult[]>();
+  for (const r of results.filter((x) => x.provider !== 'mock')) {
+    const k = `${r.models.join(', ') || 'unknown'} via ${r.gateway ?? r.provider}`;
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  return [...by.entries()]
+    .map(([k, rs]) => {
+      const seeds = rs.map((r) => r.seed).sort((a, b) => a - b);
+      const ok = rs.some((r) => r.outcomes.validated + r.outcomes.unverified > 0);
+      const scope =
+        seeds.length === 1
+          ? `**single seed (${seeds[0]}) only**; held-out seeds not run, so these numbers are not yet checked on other data`
+          : `seeds ${seeds.join(', ')}`;
+      return `- \`${k}\`: ${scope}.${ok ? '' : ' No usable responses (see failure columns); not a measure of model accuracy.'}`;
+    })
+    .join('\n');
 }
 
 function section(): string {
   const results = fs
     .readdirSync(RESULTS_DIR)
-    .filter((f) => /^seed-\d+-(mock|openai)\.json$/.test(f))
+    .filter((f) => /^seed-\d+-(mock|openai-[a-z0-9._-]+)\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(path.join(RESULTS_DIR, f), 'utf8')) as SeedAiResult)
     .sort(
       (a, b) =>
         (a.provider === b.provider ? 0 : a.provider === 'mock' ? -1 : 1) ||
+        a.models.join().localeCompare(b.models.join()) ||
         (a.seed === 42 ? -1 : b.seed === 42 ? 1 : a.seed - b.seed),
     );
   const allMock = results.every((r) => r.provider === 'mock');
   const rows = results.map((r) => {
     const o = r.outcomes;
     const nc = r.noCause.map((n) => (n.hedged ? 'yes' : 'no')).join(', ') || '-';
-    const label = r.provider === 'mock' ? 'mock (pipeline check)' : `${r.provider}`;
+    const label = r.provider === 'mock' ? 'mock (pipeline check)' : r.gateway ?? r.provider;
     return `| ${r.seed} | ${r.date} | ${label} | ${r.models.join(', ') || '-'} | ${pct(r.engineTop1)} | ${pct(r.aiTop1)} | ${pct(r.agreement)} | ${rate(r.citations.invalid, r.citations.total)} | ${o.unverified} | ${o.invalid_schema} | ${o.invalid_json} | ${o.provider_error} | ${nc} |`;
   });
   return `## AI copilot evaluation${allMock ? ': pipeline check (mock provider)' : ''}
 
-Produced by \`eval/ai/evaluate.ts\`. Raw numbers and per-case results: \`eval/ai/results/seed-N-<provider>.json\`.
+Produced by \`eval/ai/evaluate.ts\`. Raw numbers and per-case results: \`eval/ai/results/seed-N-mock.json\` and \`seed-N-openai-<model>.json\`.
 ${
   allMock
     ? `
@@ -312,6 +348,9 @@ Run with \`LLM_API_KEY\` set to measure a real model.
 `
     : `
 Rows labeled "mock (pipeline check)" use the mock provider and are not AI accuracy.
+
+Real-model runs:
+${realModelNotes(results)}
 `
 }
 - Cases: the primary incident of each scenario, matched as in the correlation evaluation
@@ -330,7 +369,7 @@ Rows labeled "mock (pipeline check)" use the mock provider and are not AI accura
   \`suspect_id: null\` or low confidence.
 - Model: the name the gateway reported in its responses.
 
-| Seed | Date | Provider | Model | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | Invalid JSON | Provider errors | No-cause: null or low |
+| Seed | Date | Provider / gateway | Model | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | Invalid JSON | Provider errors | No-cause: null or low |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
 ${rows.join('\n')}
 

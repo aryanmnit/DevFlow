@@ -95,6 +95,8 @@ export interface SeedAiResult {
   /** Host of LLM_BASE_URL for real-model runs. */
   gateway?: string;
   models: string[];
+  /** Shown next to the date in the docs row, e.g. when the result is stale. */
+  note?: string;
   toleranceMin: number;
   primaryCases: number;
   engineTop1: Count;
@@ -333,7 +335,7 @@ function section(): string {
     const o = r.outcomes;
     const nc = r.noCause.map((n) => (n.hedged ? 'yes' : 'no')).join(', ') || '-';
     const label = r.provider === 'mock' ? 'mock (pipeline check)' : r.gateway ?? r.provider;
-    return `| ${r.seed} | ${r.date} | ${label} | ${r.models.join(', ') || '-'} | ${pct(r.engineTop1)} | ${pct(r.aiTop1)} | ${pct(r.agreement)} | ${rate(r.citations.invalid, r.citations.total)} | ${o.unverified} | ${o.invalid_schema} | ${o.invalid_json} | ${o.provider_error} | ${nc} |`;
+    return `| ${r.seed} | ${r.date}${r.note ? ` (**${r.note}**)` : ''} | ${label} | ${r.models.join(', ') || '-'} | ${pct(r.engineTop1)} | ${pct(r.aiTop1)} | ${pct(r.agreement)} | ${rate(r.citations.invalid, r.citations.total)} | ${o.unverified} | ${o.invalid_schema} | ${o.invalid_json} | ${o.provider_error} | ${nc} |`;
   });
   return `## AI copilot evaluation${allMock ? ': pipeline check (mock provider)' : ''}
 

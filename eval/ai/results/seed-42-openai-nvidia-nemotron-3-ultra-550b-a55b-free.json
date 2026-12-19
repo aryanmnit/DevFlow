@@ -6,6 +6,7 @@
   "models": [
     "nvidia/nemotron-3-ultra-550b-a55b:free"
   ],
+  "note": "scored on old labels, rerun pending",
   "toleranceMin": 5,
   "primaryCases": 22,
   "engineTop1": {

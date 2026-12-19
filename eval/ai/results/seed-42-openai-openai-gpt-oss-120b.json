@@ -6,6 +6,7 @@
   "models": [
     "openai/gpt-oss-120b"
   ],
+  "note": "scored on old labels, rerun pending",
   "toleranceMin": 5,
   "primaryCases": 22,
   "engineTop1": {

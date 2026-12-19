@@ -3,7 +3,7 @@ import { verifySignature } from '../../apps/api/src/webhooks/signature';
 import { loadServices } from '../src/config';
 import { generate } from '../src/generator';
 import type { SimEvent } from '../src/github-events';
-import { buildRequest, isValidDeliveryId, sendAll, sendEvent } from '../src/send';
+import { buildRequest, isValidDeliveryId, retryAfterMs, sendAll, sendEvent } from '../src/send';
 
 const SECRET = 'test-secret-not-real';
 const events = JSON.parse(generate(loadServices(), { seed: 42 })['events.json']) as SimEvent[];
@@ -42,5 +42,33 @@ describe('sender', () => {
     expect(seen).toHaveLength(4);
     expect(seen[0]!['x-github-delivery']).toBe(events[0]!.delivery_id);
     expect(seen[0]!['x-github-event']).toBe(events[0]!.event);
+  });
+
+  it('on 429 waits for Retry-After (or backs off) and resends the same delivery, beyond maxAttempts', async () => {
+    const responses = [
+      new Response(null, { status: 429, headers: { 'retry-after': '3' } }),
+      new Response(null, { status: 429 }),
+      new Response(null, { status: 429 }),
+      new Response(null, { status: 202 }),
+    ];
+    const ids: string[] = [];
+    const waits: number[] = [];
+    const fetchImpl = (async (_url: string, init: { headers: Record<string, string> }) => {
+      ids.push(init.headers['x-github-delivery']!);
+      return responses.shift()!;
+    }) as unknown as typeof fetch;
+    const opts = {
+      url: 'http://test/webhooks/github',
+      secret: SECRET,
+      fetchImpl,
+      baseDelayMs: 100,
+      maxAttempts: 2,
+      sleepImpl: async (ms: number) => void waits.push(ms),
+    };
+    expect(await sendEvent(events[0]!, opts)).toBe('accepted');
+    expect(ids).toEqual(Array(4).fill(events[0]!.delivery_id));
+    expect(waits).toEqual([3000, 200, 400]);
+    expect(retryAfterMs('Thu, 01 Jan 2026 00:00:05 GMT', Date.parse('2026-01-01T00:00:00Z'))).toBe(5000);
+    expect(retryAfterMs('soon')).toBeNull();
   });
 });

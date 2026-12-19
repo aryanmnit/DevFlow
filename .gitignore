@@ -11,3 +11,7 @@ simulator/data/events.json
 simulator/data/deployments.csv
 simulator/data/incidents.json
 simulator/data/ground_truth.json
+# Next.js (apps/web)
+.next
+next-env.d.ts
+*.tsbuildinfo

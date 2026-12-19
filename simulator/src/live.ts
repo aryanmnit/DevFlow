@@ -5,15 +5,16 @@
  *
  * Picks a seed whose first scenario produces an incident, shifts the dataset
  * so the fault starts about --lead-seconds from now, then loads the 2-hour
- * warm-up plus that scenario's metrics (future points included, so the fault
- * "happens" on schedule) and sends its webhook events. The worker's
- * scheduler detects the anomaly once its points are in the past.
+ * warm-up (already in the past) and sends the scenario's webhook events, then
+ * keeps running and inserts each later metric point once its timestamp has
+ * passed, so the fault "happens" on schedule and no future points are stored.
  *
  * Reads only the observable files (metrics, events, incidents); never the
  * evaluation labels. Needs DATABASE_URL and GITHUB_WEBHOOK_SECRET.
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import type { Pool } from 'pg';
 import { DATA_DIR, loadServices } from './config';
 import { createPool } from './db';
 import { generate } from './generator';
@@ -91,20 +92,52 @@ async function main(): Promise<void> {
   fs.writeFileSync(metricsFile, plan.metricsCsv, 'utf8');
   fs.writeFileSync(path.join(dir, 'events.json'), JSON.stringify(plan.events, null, 2) + '\n', 'utf8');
 
+  const repoId = loadServices().repository.github_id;
+  const [header, ...rows] = plan.metricsCsv.split('\n').filter((l) => l.length > 0);
+  const loadRows = async (pool: Pool, chunk: string[]): Promise<number> => {
+    fs.writeFileSync(metricsFile, [header, ...chunk].join('\n') + '\n', 'utf8');
+    return loadMetrics(pool, metricsFile, repoId);
+  };
+
   const pool = createPool();
   try {
-    const rows = await loadMetrics(pool, metricsFile, loadServices().repository.github_id);
-    console.log(`seed=${plan.seed} start=${plan.start}: loaded ${rows} metric rows`);
+    // Only points already in the past are loaded now; the rest are inserted
+    // as their timestamps pass, so the dashboard never shows future points.
+    const first = splitDue(rows, new Date().toISOString());
+    let pending = first.later;
+    console.log(`seed=${plan.seed} start=${plan.start}: loaded ${await loadRows(pool, first.due)} metric rows`);
+
+    const url = process.env.WEBHOOK_URL ?? `http://localhost:${process.env.PORT ?? '3000'}/webhooks/github`;
+    const c = await sendAll(plan.events, { url, secret });
+    console.log(`sent ${plan.events.length} events: ${c.accepted} accepted, ${c.duplicate} duplicate`);
+    console.log(
+      `expect an incident on ${plan.incident.service} ${plan.incident.metric} around ${plan.incident.reported_at} ` +
+        `(scenario window ${plan.incident.window.from} to ${plan.incident.window.to})`,
+    );
+
+    while (pending.length > 0) {
+      const wait = Math.max(0, Date.parse(rowTime(pending[0] as string)) - Date.now());
+      await new Promise((r) => setTimeout(r, wait));
+      const next = splitDue(pending, new Date().toISOString());
+      pending = next.later;
+      if (next.due.length > 0) await loadRows(pool, next.due);
+    }
+    console.log('all scenario metrics loaded');
   } finally {
     await pool.end();
   }
-  const url = process.env.WEBHOOK_URL ?? `http://localhost:${process.env.PORT ?? '3000'}/webhooks/github`;
-  const c = await sendAll(plan.events, { url, secret });
-  console.log(`sent ${plan.events.length} events: ${c.accepted} accepted, ${c.duplicate} duplicate`);
-  console.log(
-    `expect an incident on ${plan.incident.service} ${plan.incident.metric} around ${plan.incident.reported_at} ` +
-      `(scenario window ${plan.incident.window.from} to ${plan.incident.window.to})`,
-  );
+}
+
+function rowTime(line: string): string {
+  return line.slice(0, line.indexOf(','));
+}
+
+/** Pure: splits time-sorted CSV rows into those at or before `nowIso` and the rest. Exported for tests. */
+export function splitDue(rows: string[], nowIso: string): { due: string[]; later: string[] } {
+  const due: string[] = [];
+  const later: string[] = [];
+  for (const r of rows) (Date.parse(rowTime(r)) <= Date.parse(nowIso) ? due : later).push(r);
+  return { due, later };
 }
 
 if (require.main === module) {

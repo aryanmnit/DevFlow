@@ -4,7 +4,7 @@
   "threshold": 0.3,
   "primaryWithCause": {
     "n": 21,
-    "top1": 17,
+    "top1": 19,
     "top3": 21
   },
   "noCause": {
@@ -19,7 +19,7 @@
   },
   "secondary": {
     "n": 16,
-    "top1": 11,
+    "top1": 9,
     "top3": 15
   },
   "harmless": {

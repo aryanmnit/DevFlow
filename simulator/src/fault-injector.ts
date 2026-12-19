@@ -201,7 +201,9 @@ export function injectScenario(
       return {
         ...base,
         causalChangeKey: causal ? causal.key : null,
-        affectedService: affected,
+        // The upstream fails first and hardest, so the incident opens there;
+        // `affected` is a downstream dependent (same as slow_db_query).
+        affectedService: upstream,
         affectedMetric: 'error_rate',
         causalService: upstream,
         faults: [up, down],

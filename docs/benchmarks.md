@@ -7,7 +7,7 @@ script named in it.
 <!-- detection-quality:start -->
 ## Detection quality
 
-Produced by `eval/detection/evaluate.ts` on 2026-12-16.
+Produced by `eval/detection/evaluate.ts` on 2026-12-19.
 
 - Dataset: simulator seed **42**, 2025-01-06T00:00:00Z to 2025-01-08T07:00:00Z, 15 s resolution,
   26 scenarios (22 incidents, 4 harmless deployments).
@@ -28,7 +28,7 @@ Produced by `eval/detection/evaluate.ts` on 2026-12-16.
 | **Recall** (expected anomalies) | **100.0%** (22/22) |
 | F1 | 1.000 |
 | Secondary effects detected | 76.2% (16/21) |
-| Mean onset error (detected - labeled), expected anomalies | 12.3 s |
+| Mean onset error (detected - labeled), expected anomalies | 9.5 s |
 | Max absolute onset error | 45 s |
 
 Recall by fault type:
@@ -73,9 +73,9 @@ loaded, scanned with the worker one-shot scan, and evaluated the same way as abo
 
 | Seed | Detections | Incidents | TP | FP | FP in harmless windows | Precision | Recall | Secondary | Mean onset error |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 42 (tuning) | 38 | 38 | 38 | 0 | 0 | 100.0% | 100.0% (22/22) | 16/21 | 12.3 s |
-| 7 (held out) | 38 | 38 | 38 | 0 | 0 | 100.0% | 100.0% (22/22) | 16/21 | 17 s |
-| 1337 (held out) | 38 | 38 | 38 | 0 | 0 | 100.0% | 100.0% (22/22) | 16/21 | 21.1 s |
+| 42 (tuning) | 38 | 38 | 38 | 0 | 0 | 100.0% | 100.0% (22/22) | 16/21 | 9.5 s |
+| 7 (held out) | 38 | 38 | 38 | 0 | 0 | 100.0% | 100.0% (22/22) | 16/21 | 11.6 s |
+| 1337 (held out) | 38 | 38 | 38 | 0 | 0 | 100.0% | 100.0% (22/22) | 16/21 | 16.4 s |
 
 These are still synthetic datasets from the same generator, so held-out seeds
 test sensitivity to noise and fault placement, not to real traffic.
@@ -119,7 +119,7 @@ Settings:
 
 <!-- correlation-accuracy:start -->
 ## Correlation accuracy
-Produced by `eval/correlation/evaluate.ts` on 2026-12-16.
+Produced by `eval/correlation/evaluate.ts` on 2026-12-19.
 - Dataset: simulator seed **42**, 2025-01-06T00:00:00Z to 2025-01-08T07:00:00Z, 26 scenarios.
 - Incidents: worker one-shot scan, then `correlate-once.js --replace` (onset order).
 - Engine settings: Weights temporal 0.35, service_overlap 0.3, change_risk 0.15, historical 0.1, blast_radius 0.1; lookback 120 min; tau 15 min; threshold 0.3.
@@ -129,12 +129,12 @@ Produced by `eval/correlation/evaluate.ts` on 2026-12-16.
 
 | Group (primary incident per scenario) | Cases | Top-1 | Top-3 |
 |---|---:|---:|---:|
-| All scenarios with a causal deployment | 21 | 90.5% (19/21) | 100.0% (21/21) |
+| All scenarios with a causal deployment | 21 | 95.2% (20/21) | 100.0% (21/21) |
 | bad_deployment | 5 | 100.0% (5/5) | 100.0% (5/5) |
 | config_error | 4 | 100.0% (4/4) | 100.0% (4/4) |
 | competing_deployments | 5 | 80.0% (4/5) | 100.0% (5/5) |
 | slow_db_query | 4 | 100.0% (4/4) | 100.0% (4/4) |
-| dependency_failure | 3 | 66.7% (2/3) | 100.0% (3/3) |
+| dependency_failure | 3 | 100.0% (3/3) | 100.0% (3/3) |
 
 No causal deployment (correct only when the engine answers "no deployment"):
 
@@ -146,7 +146,7 @@ Secondary incidents (opened by a labeled secondary effect; scored against the sa
 
 | Group | Cases | Top-1 | Top-3 |
 |---|---:|---:|---:|
-| Secondary incidents | 16 | 81.3% (13/16) | 93.8% (15/16) |
+| Secondary incidents | 16 | 75.0% (12/16) | 93.8% (15/16) |
 
 Competing deployments (two deploys minutes apart, one causal):
 
@@ -178,23 +178,23 @@ Per scenario (primary incident):
 | scn_003 | bad_deployment | 19 | 3 | deployment | 1 | 0.643 | 0.643 | yes | yes |
 | scn_004 | competing_deployments | 8 | 4 | deployment | 1 | 0.642 | 0.642 | yes | yes |
 | scn_005 | slow_db_query | 3 | 2 | deployment | 1 | 0.682 | 0.682 | yes | yes |
-| scn_006 | dependency_failure | 27 | 2 | deployment | 1 | 0.395 | 0.395 | yes | yes |
+| scn_006 | dependency_failure | 9 | 2 | deployment | 1 | 0.750 | 0.750 | yes | yes |
 | scn_007 | config_error | 20 | 3 | deployment | 1 | 0.832 | 0.832 | yes | yes |
 | scn_008 | bad_deployment | 28 | 2 | deployment | 1 | 0.659 | 0.659 | yes | yes |
-| scn_009 | dependency_failure | 29 | 3 | deployment | 3 | 0.415 | 0.508 | no | yes |
+| scn_009 | dependency_failure | 1 | 3 | deployment | 1 | 0.765 | 0.765 | yes | yes |
 | scn_010 | slow_db_query | 4 | 3 | deployment | 1 | 0.702 | 0.702 | yes | yes |
 | scn_011 | competing_deployments | 21 | 3 | deployment | 1 | 0.763 | 0.763 | yes | yes |
 | scn_012 | bad_deployment | 30 | 2 | deployment | 1 | 0.735 | 0.735 | yes | yes |
 | scn_013 | competing_deployments | 31 | 4 | deployment | 2 | 0.740 | 0.824 | no | yes |
 | scn_014 | config_error | 32 | 5 | deployment | 1 | 0.858 | 0.858 | yes | yes |
-| scn_015 | dependency_failure | 33 | 2 | deployment | 1 | 0.335 | 0.335 | yes | yes |
+| scn_015 | dependency_failure | 10 | 2 | deployment | 1 | 0.691 | 0.691 | yes | yes |
 | scn_016 | competing_deployments | 11 | 3 | deployment | 1 | 0.778 | 0.778 | yes | yes |
 | scn_017 | slow_db_query | 5 | 2 | deployment | 1 | 0.762 | 0.762 | yes | yes |
 | scn_020 | slow_db_query | 6 | 3 | deployment | 1 | 0.801 | 0.801 | yes | yes |
 | scn_022 | bad_deployment | 12 | 2 | deployment | 1 | 0.775 | 0.775 | yes | yes |
 | scn_024 | competing_deployments | 13 | 4 | deployment | 1 | 0.660 | 0.660 | yes | yes |
 | scn_025 | config_error | 34 | 2 | deployment | 1 | 0.852 | 0.852 | yes | yes |
-| scn_026 | dependency_failure | 22 | 2 | deployment | - | - | 0.715 | no | no |
+| scn_026 | dependency_failure | 2 | 2 | deployment | - | - | 0.319 | no | no |
 
 Caveat: synthetic data. File paths map cleanly to services, faults start minutes after the
 causal deploy, and the simulator and the engine were written by the same team. The signal
@@ -210,9 +210,9 @@ worker, scanned, correlated and evaluated as above. Raw numbers: `eval/correlati
 
 | Seed | Top-1 (causal deployment) | Top-3 (causal deployment) | Competing Top-1 | Competing Top-3 | No-cause correct | Secondary Top-1 | Secondary Top-3 | Incidents in harmless windows | Harmless deployment blamed | Unmatched incidents |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 42 (default seed) | 90.5% (19/21) | 100.0% (21/21) | 4/5 | 5/5 | 0/1 | 13/16 | 15/16 | 0 | 0 | 0 |
-| 7 (held out) | 85.7% (18/21) | 100.0% (21/21) | 3/5 | 5/5 | 0/1 | 9/16 | 15/16 | 0 | 0 | 0 |
-| 1337 (held out) | 81.0% (17/21) | 100.0% (21/21) | 3/5 | 5/5 | 0/1 | 11/16 | 15/16 | 0 | 0 | 0 |
+| 42 (default seed) | 95.2% (20/21) | 100.0% (21/21) | 4/5 | 5/5 | 0/1 | 12/16 | 15/16 | 0 | 0 | 0 |
+| 7 (held out) | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 5/5 | 0/1 | 8/16 | 15/16 | 0 | 0 | 0 |
+| 1337 (held out) | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 5/5 | 0/1 | 9/16 | 15/16 | 0 | 0 | 0 |
 
 Held-out seeds come from the same generator, so they test sensitivity to noise, timing
 and file choice, not to real traffic.
@@ -225,7 +225,10 @@ Written by hand; not regenerated by the evaluation scripts.
 - Correlation, no causal deployment: the one dependency-failure scenario with no
   causal deployment (an upstream service fails, a dependent's errors rise) is misattributed
   on all three seeds (42, 7, 1337). The engine answers "deployment" because a
-  decoy deployment scores 0.72-0.79, well above the 0.3 threshold.
+  decoy deployment still scores above the 0.3 threshold (0.319 on seed 42).
+- Labels: dependency-failure scenarios are labeled with the upstream service as
+  the affected service, since it fails first and hardest and the incident opens
+  there. Results before 2026-12-19 labeled the downstream dependent instead.
 - Correlation weights are the project-definition defaults (0.35 / 0.30 / 0.15 /
   0.10 / 0.10). They were not tuned on this data.
 

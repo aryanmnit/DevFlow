@@ -9,6 +9,7 @@
     "seed": "node dist/seed.js",
     "load": "node dist/load.js",
     "send": "node dist/send.js",
+    "live": "node dist/live.js",
     "test": "jest",
     "lint": "tsc -p tsconfig.json --noEmit"
   },

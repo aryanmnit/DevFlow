@@ -15,3 +15,4 @@ simulator/data/ground_truth.json
 .next
 next-env.d.ts
 *.tsbuildinfo
+simulator/data/live/

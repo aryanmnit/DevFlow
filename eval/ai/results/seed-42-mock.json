@@ -1,20 +1,19 @@
 {
   "seed": 42,
-  "date": "2026-12-16",
+  "date": "2026-12-19",
   "provider": "mock",
   "models": [
     "mock"
   ],
-  "note": "scored on old labels, rerun pending",
   "toleranceMin": 5,
   "primaryCases": 22,
   "engineTop1": {
     "n": 21,
-    "k": 19
+    "k": 20
   },
   "aiTop1": {
     "n": 21,
-    "k": 19
+    "k": 20
   },
   "agreement": {
     "n": 22,
@@ -35,10 +34,10 @@
   "noCause": [
     {
       "scenario": "scn_026",
-      "incidentId": "22",
+      "incidentId": "2",
       "outcome": "validated",
       "suspectId": "evt_469",
-      "confidence": "high",
+      "confidence": "medium",
       "hedged": false
     }
   ],
@@ -122,12 +121,12 @@
       "scenario": "scn_006",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "27",
+      "incidentId": "9",
       "engineAnswer": "evt_109",
       "engineTop1": true,
       "outcome": "validated",
       "aiSuspect": "evt_109",
-      "confidence": "medium",
+      "confidence": "high",
       "aiTop1": true,
       "agrees": true,
       "citations": 3,
@@ -167,13 +166,13 @@
       "scenario": "scn_009",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "29",
-      "engineAnswer": "evt_159",
-      "engineTop1": false,
+      "incidentId": "1",
+      "engineAnswer": "evt_162",
+      "engineTop1": true,
       "outcome": "validated",
-      "aiSuspect": "evt_159",
-      "confidence": "medium",
-      "aiTop1": false,
+      "aiSuspect": "evt_162",
+      "confidence": "high",
+      "aiTop1": true,
       "agrees": true,
       "citations": 3,
       "invalidCitations": 0
@@ -257,7 +256,7 @@
       "scenario": "scn_015",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "33",
+      "incidentId": "10",
       "engineAnswer": "evt_281",
       "engineTop1": true,
       "outcome": "validated",
@@ -362,12 +361,12 @@
       "scenario": "scn_026",
       "faultType": "dependency_failure",
       "hasCause": false,
-      "incidentId": "22",
+      "incidentId": "2",
       "engineAnswer": "evt_469",
       "engineTop1": false,
       "outcome": "validated",
       "aiSuspect": "evt_469",
-      "confidence": "high",
+      "confidence": "medium",
       "aiTop1": false,
       "agrees": true,
       "citations": 3,

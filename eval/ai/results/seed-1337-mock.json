@@ -1,20 +1,19 @@
 {
   "seed": 1337,
-  "date": "2026-12-16",
+  "date": "2026-12-19",
   "provider": "mock",
   "models": [
     "mock"
   ],
-  "note": "scored on old labels, rerun pending",
   "toleranceMin": 5,
   "primaryCases": 22,
   "engineTop1": {
     "n": 21,
-    "k": 17
+    "k": 19
   },
   "aiTop1": {
     "n": 21,
-    "k": 17
+    "k": 19
   },
   "agreement": {
     "n": 22,
@@ -35,10 +34,10 @@
   "noCause": [
     {
       "scenario": "scn_023",
-      "incidentId": "14",
+      "incidentId": "2",
       "outcome": "validated",
       "suspectId": "evt_455",
-      "confidence": "high",
+      "confidence": "medium",
       "hedged": false
     }
   ],
@@ -77,13 +76,13 @@
       "scenario": "scn_003",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "30",
-      "engineAnswer": "evt_63",
-      "engineTop1": false,
+      "incidentId": "7",
+      "engineAnswer": "evt_71",
+      "engineTop1": true,
       "outcome": "validated",
-      "aiSuspect": "evt_63",
+      "aiSuspect": "evt_71",
       "confidence": "medium",
-      "aiTop1": false,
+      "aiTop1": true,
       "agrees": true,
       "citations": 3,
       "invalidCitations": 0
@@ -137,13 +136,13 @@
       "scenario": "scn_008",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "22",
-      "engineAnswer": "evt_155",
-      "engineTop1": false,
+      "incidentId": "1",
+      "engineAnswer": "evt_158",
+      "engineTop1": true,
       "outcome": "validated",
-      "aiSuspect": "evt_155",
-      "confidence": "medium",
-      "aiTop1": false,
+      "aiSuspect": "evt_158",
+      "confidence": "high",
+      "aiTop1": true,
       "agrees": true,
       "citations": 3,
       "invalidCitations": 0
@@ -152,7 +151,7 @@
       "scenario": "scn_009",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "23",
+      "incidentId": "10",
       "engineAnswer": "evt_176",
       "engineTop1": true,
       "outcome": "validated",
@@ -332,12 +331,12 @@
       "scenario": "scn_023",
       "faultType": "dependency_failure",
       "hasCause": false,
-      "incidentId": "14",
+      "incidentId": "2",
       "engineAnswer": "evt_455",
       "engineTop1": false,
       "outcome": "validated",
       "aiSuspect": "evt_455",
-      "confidence": "high",
+      "confidence": "medium",
       "aiTop1": false,
       "agrees": true,
       "citations": 3,

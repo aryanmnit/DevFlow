@@ -261,9 +261,9 @@ Real-model runs:
 
 | Seed | Date | Provider / gateway | Model | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | Invalid JSON | Provider errors | No-cause: null or low |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 42 | 2026-12-16 (**scored on old labels, rerun pending**) | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
-| 7 | 2026-12-16 (**scored on old labels, rerun pending**) | mock (pipeline check) | mock | 85.7% (18/21) | 85.7% (18/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
-| 1337 | 2026-12-16 (**scored on old labels, rerun pending**) | mock (pipeline check) | mock | 81.0% (17/21) | 81.0% (17/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 42 | 2026-12-19 | mock (pipeline check) | mock | 95.2% (20/21) | 95.2% (20/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 7 | 2026-12-19 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 1337 | 2026-12-19 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
 | 42 | 2026-12-18 (**scored on old labels, rerun pending**) | openrouter.ai | nvidia/nemotron-3-ultra-550b-a55b:free | 90.5% (19/21) | 0.0% (0/21) | n/a | n/a | 0 | 0 | 6 | 16 | no |
 | 42 | 2026-12-18 (**scored on old labels, rerun pending**) | api.groq.com | openai/gpt-oss-120b | 90.5% (19/21) | 85.7% (18/21) | 100.0% (20/20) | 0.0% (0/126) | 0 | 2 | 0 | 0 | no |
 

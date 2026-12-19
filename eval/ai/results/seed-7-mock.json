@@ -1,20 +1,19 @@
 {
   "seed": 7,
-  "date": "2026-12-16",
+  "date": "2026-12-19",
   "provider": "mock",
   "models": [
     "mock"
   ],
-  "note": "scored on old labels, rerun pending",
   "toleranceMin": 5,
   "primaryCases": 22,
   "engineTop1": {
     "n": 21,
-    "k": 18
+    "k": 19
   },
   "aiTop1": {
     "n": 21,
-    "k": 18
+    "k": 19
   },
   "agreement": {
     "n": 22,
@@ -35,10 +34,10 @@
   "noCause": [
     {
       "scenario": "scn_023",
-      "incidentId": "24",
+      "incidentId": "2",
       "outcome": "validated",
       "suspectId": "evt_439",
-      "confidence": "high",
+      "confidence": "medium",
       "hedged": false
     }
   ],
@@ -122,12 +121,12 @@
       "scenario": "scn_009",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "19",
+      "incidentId": "7",
       "engineAnswer": "evt_191",
       "engineTop1": true,
       "outcome": "validated",
       "aiSuspect": "evt_191",
-      "confidence": "medium",
+      "confidence": "high",
       "aiTop1": true,
       "agrees": true,
       "citations": 3,
@@ -152,13 +151,13 @@
       "scenario": "scn_011",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "8",
-      "engineAnswer": "evt_211",
-      "engineTop1": false,
+      "incidentId": "1",
+      "engineAnswer": "evt_225",
+      "engineTop1": true,
       "outcome": "validated",
-      "aiSuspect": "evt_211",
-      "confidence": "medium",
-      "aiTop1": false,
+      "aiSuspect": "evt_225",
+      "confidence": "high",
+      "aiTop1": true,
       "agrees": true,
       "citations": 3,
       "invalidCitations": 0
@@ -167,12 +166,12 @@
       "scenario": "scn_012",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "20",
+      "incidentId": "9",
       "engineAnswer": "evt_239",
       "engineTop1": true,
       "outcome": "validated",
       "aiSuspect": "evt_239",
-      "confidence": "medium",
+      "confidence": "high",
       "aiTop1": true,
       "agrees": true,
       "citations": 3,
@@ -332,12 +331,12 @@
       "scenario": "scn_023",
       "faultType": "dependency_failure",
       "hasCause": false,
-      "incidentId": "24",
+      "incidentId": "2",
       "engineAnswer": "evt_439",
       "engineTop1": false,
       "outcome": "validated",
       "aiSuspect": "evt_439",
-      "confidence": "high",
+      "confidence": "medium",
       "aiTop1": false,
       "agrees": true,
       "citations": 3,

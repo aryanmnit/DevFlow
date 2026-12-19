@@ -1,0 +1,125 @@
+# DevFlow v2
+
+DevFlow is a self-hostable platform that ranks the code changes most likely
+associated with a production incident. It ingests GitHub webhooks (pull
+requests, pushes, check runs, deployments), watches error rate and p95 latency
+per service, detects anomalies with a rolling median/MAD baseline, scores
+every recent deployment with five weighted signals, and asks an LLM to explain
+the evidence with validated citations. A Next.js dashboard shows incidents,
+ranked suspects with their score breakdown, the AI summary and the deployment
+timeline, updated live over WebSockets.
+
+The ranking comes from the deterministic scoring engine. The LLM explains it;
+it does not choose the suspect. Correlation is not causation.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  GH[GitHub webhooks] -->|HMAC-signed| API[API: NestJS]
+  API -->|payload, unique delivery_id| PG[(PostgreSQL + TimescaleDB)]
+  API -->|delivery id| Q[(Redis / BullMQ)]
+  Q --> W[Worker]
+  W --> PG
+  SIM[Simulator] -->|metrics| PG
+  W --> D[Detector: gRPC, median/MAD]
+  D --> PG
+  W --> C[Correlation engine]
+  C --> L[LLM copilot + citation check]
+  C --> PG
+  L --> PG
+  API -->|REST + WebSocket, JWT| WEB[Next.js dashboard]
+```
+
+More detail: [docs/architecture.md](docs/architecture.md) and
+[docs/design-decisions.md](docs/design-decisions.md).
+
+## Setup
+
+Requirements: Docker Desktop, Node 22, pnpm.
+
+```sh
+pnpm install
+cp .env.example .env    # then replace every placeholder secret
+docker compose -f infra/docker-compose.yml --env-file .env up -d --build --wait
+```
+
+This starts TimescaleDB, Redis, the detector, the API (port 3000), the worker
+and the dashboard (http://localhost:3001). Leave `LLM_API_KEY` empty to use the
+offline mock copilot; set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for any
+OpenAI-compatible gateway.
+
+## Demo
+
+```sh
+pnpm build
+pnpm mint-dev-jwt --role admin          # prints a local JWT for the dashboard
+cd simulator
+node --env-file=../.env dist/seed.js    # repository and services
+node --env-file=../.env dist/live.js    # one scenario in real time
+```
+
+`live.js` loads a 2-hour warm-up, sends the scenario's webhooks, then inserts
+metric points as their timestamps pass, so the fault starts about two minutes
+later. Open the dashboard, paste the token, and watch the incident open, the
+suspects rank, and the AI summary appear.
+
+Tests: `pnpm test` (no Docker needed), `pnpm test:e2e` (Docker, includes the
+replay test).
+
+## Measured results
+
+All numbers come from **simulated data** (`simulator/`, seeds 42, 7, 1337),
+not production traffic. Full tables: [docs/benchmarks.md](docs/benchmarks.md).
+
+**Detection** (onset tolerance 5 min, 22 incidents and 4 harmless deployments per seed):
+
+| Seed | Precision | Recall | Mean onset error |
+|---|---:|---:|---:|
+| 42 (tuning) | 100.0% | 100.0% (22/22) | 9.5 s |
+| 7 | 100.0% | 100.0% (22/22) | 11.6 s |
+| 1337 | 100.0% | 100.0% (22/22) | 16.4 s |
+
+**Correlation** (scenarios with a causal deployment):
+
+| Seed | Top-1 | Top-3 | Competing deployments Top-1 | No-cause case correct |
+|---|---:|---:|---:|---:|
+| 42 | 95.2% (20/21) | 100.0% (21/21) | 4/5 | 0/1 |
+| 7 | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 0/1 |
+| 1337 | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 0/1 |
+
+**AI copilot** (model `openai/gpt-oss-120b` via the Groq gateway, `api.groq.com`):
+
+The rerun on the corrected labels hit the gateway's daily rate limit (every
+call returned 429), so no real-model result on the current labels exists yet.
+The last real-model run (seed 42, 2026-12-18, **old labels**) scored AI Top-1
+85.7% (18/21) against engine Top-1 90.5% (19/21), with 0.0% invalid citations
+(0/126), 100% agreement with the engine (20/20 stored summaries) and 2
+schema-invalid responses. The AI did not answer null or low confidence for the
+no-cause case. Mock-provider rows in benchmarks.md check the pipeline only and
+are not AI accuracy.
+
+**Detector throughput** (AMD Ryzen 5 7520U, Node 22, 105,600 points, median of 5 runs):
+495,292 points/s in process; 198,877 points/s over gRPC including the database read.
+
+**Replay test**: `apps/worker/e2e/replay.e2e.ts` sends one signed delivery
+1,000 times while killing the worker at least 3 times, and asserts exactly one
+event row, one deployment row and no dead letters. Its pass/fail is checked by
+`pnpm test:e2e`; benchmarks.md does not record a timing for it.
+Webhook ingestion throughput has not been measured yet (no k6 run).
+
+## Limitations
+
+- Correlation is not causation. A high score means a deployment fits the
+  evidence, not that it caused the incident.
+- The no-cause case is misattributed on all three seeds: in the
+  dependency-failure scenario with no causal deployment, a decoy deployment
+  scores 0.319 (seed 42), just above the 0.3 threshold, so the engine still
+  blames a deployment.
+- Detector settings were tuned on seed 42. Seeds 7 and 1337 come from the same
+  generator, so they test noise and timing, not real traffic.
+- Dependency-failure scenarios were relabeled on 2026-12-19 to use the upstream
+  service as the affected service. Earlier results used the downstream service.
+- `pull_request.files` is a simulator extension. Real `pull_request` webhooks
+  do not include the file list; it would have to come from the GitHub API.
+- Service mapping (`services.yaml`, dependency map) is maintained by hand.

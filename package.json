@@ -6,9 +6,10 @@
   "main": "index.js",
   "scripts": {
     "build": "pnpm -r --if-present run build",
-    "test": "pnpm -r --if-present run test",
+    "test": "pnpm -r --workspace-concurrency=1 --if-present run test",
     "test:e2e": "pnpm -r --if-present run test:e2e",
-    "lint": "pnpm -r --if-present run lint"
+    "lint": "pnpm -r --if-present run lint",
+    "mint-dev-jwt": "node --env-file=.env scripts/mint-dev-jwt.mjs"
   },
   "keywords": [],
   "author": "",

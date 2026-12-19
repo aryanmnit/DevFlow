@@ -1,6 +1,7 @@
 import type { DetectRequest, DetectResult } from '@devflow/detector';
 import type { CorrelationResult, IncidentRef } from '../correlation/engine';
 import type { Logger } from '../logger';
+import type { UpdateNotifier } from '../updates';
 import type { IncidentStore } from './incident-store';
 import { resolveOpenIncidents } from './resolver';
 
@@ -29,6 +30,8 @@ export interface ScanDeps {
   correlator?: IncidentCorrelator;
   /** Optional; when set, runs after the correlator stores suspects for a new incident. */
   copilot?: IncidentSummarizer;
+  /** Optional; told about every incident, suspects and summary change (dashboard live updates). */
+  notifier?: UpdateNotifier;
 }
 
 export interface ScanResult {
@@ -64,6 +67,7 @@ export async function scanRange(
   to: Date,
   resolveQuietMs: number,
 ): Promise<ScanResult> {
+  const onResolved = (id: string) => deps.notifier?.notify('incident', id);
   const result: ScanResult = { series: 0, failedSeries: 0, points: 0, anomalies: 0, incidentsCreated: 0, anomaliesLinked: 0, incidentsResolved: 0, incidentsCorrelated: 0, correlationFailures: 0, incidentsSummarized: 0, summaryFailures: 0 };
   for (const serviceId of await deps.store.listServiceIds()) {
     for (const metric of DETECTION_METRICS) {
@@ -84,15 +88,17 @@ export async function scanRange(
         result.incidentsResolved += await resolveOpenIncidents(deps.store, anomaly.onsetAt, resolveQuietMs, {
           serviceId,
           metric,
-        });
+        }, onResolved);
         const { outcome, dedupeKey, incidentId } = await deps.store.recordAnomaly(anomaly);
         if (outcome === 'created') {
           result.incidentsCreated++;
           deps.logger.info('incident opened', { dedupeKey, score: Number(anomaly.score.toFixed(2)) });
+          if (incidentId !== null) deps.notifier?.notify('incident', incidentId);
           if (deps.correlator && incidentId !== null) {
             try {
               const c = await deps.correlator.correlate({ id: incidentId, serviceId, metric, onsetAt: anomaly.onsetAt });
               result.incidentsCorrelated++;
+              if (c.written) deps.notifier?.notify('suspects', incidentId);
               deps.logger.info('incident correlated', {
                 incidentId,
                 answer: c.answer,
@@ -103,7 +109,10 @@ export async function scanRange(
               if (deps.copilot && c.written) {
                 try {
                   const s = await deps.copilot.summarize(incidentId);
-                  if (s.outcome === 'validated' || s.outcome === 'unverified') result.incidentsSummarized++;
+                  if (s.outcome === 'validated' || s.outcome === 'unverified') {
+                    result.incidentsSummarized++;
+                    deps.notifier?.notify('summary', incidentId);
+                  }
                   else result.summaryFailures++;
                 } catch (err) {
                   result.summaryFailures++;
@@ -118,10 +127,11 @@ export async function scanRange(
         } else if (outcome === 'linked') {
           result.anomaliesLinked++;
           deps.logger.info('anomaly linked to open incident', { dedupeKey, incidentId });
+          if (incidentId !== null) deps.notifier?.notify('incident', incidentId);
         }
       }
     }
   }
-  result.incidentsResolved += await resolveOpenIncidents(deps.store, to.getTime(), resolveQuietMs);
+  result.incidentsResolved += await resolveOpenIncidents(deps.store, to.getTime(), resolveQuietMs, undefined, onResolved);
   return result;
 }

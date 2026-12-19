@@ -12,6 +12,8 @@ import {
 import { findResolution } from '../src/detection/resolver';
 import { scanRange } from '../src/detection/scanner';
 import { Logger } from '../src/logger';
+import { createCopilotJobHandler } from '../src/main';
+import { RedisUpdateNotifier, UPDATES_CHANNEL } from '../src/updates';
 
 const T0 = Date.UTC(2025, 0, 6, 3, 0);
 const STEP = 15_000;
@@ -151,6 +153,74 @@ describe('scanRange', () => {
     );
     expect(order).toEqual(['correlate 1', 'summarize 1', 'correlate 2']);
     expect(r).toMatchObject({ incidentsCorrelated: 2, incidentsSummarized: 1, summaryFailures: 0 });
+  });
+
+  it('notifies the dashboard of new incidents, stored suspects and summaries', async () => {
+    const detector = {
+      async detectAnomalies(req: DetectRequest): Promise<DetectResult> {
+        const anomalies = req.serviceId === '1' && req.metric === 'error_rate' ? [anomaly('1', T0 + 60_000)] : [];
+        return { anomalies, pointsProcessed: 1 };
+      },
+    };
+    const sent: string[] = [];
+    const notifier = { notify: (type: string, id: string) => sent.push(`${type} ${id.split(':')[0]}`) };
+    await scanRange(
+      {
+        detector,
+        store: new FakeStore(),
+        logger: new Logger(() => undefined),
+        correlator: { correlate: async (i) => ({ incidentId: i.id, answer: 'deployment', suspects: [], written: true }) },
+        copilot: { summarize: async () => ({ outcome: 'unverified' }) },
+        notifier,
+      },
+      new Date(T0),
+      new Date(T0 + 3_600_000),
+      300_000,
+    );
+    expect(sent).toEqual(['incident 1', 'suspects 1', 'summary 1']);
+  });
+});
+
+describe('RedisUpdateNotifier', () => {
+  it('publishes the incident repository on the updates channel', async () => {
+    const published: [string, string][] = [];
+    const db = { query: async () => ({ rows: [{ repo_id: '3' }] as never[] }) };
+    const n = new RedisUpdateNotifier(
+      { publish: async (c: string, m: string) => published.push([c, m]) },
+      db,
+      new Logger(() => undefined),
+      () => new Date('2025-01-06T00:00:00Z'),
+    );
+    await n.publish('suspects', '12');
+    expect(published).toEqual([
+      [UPDATES_CHANNEL, JSON.stringify({ type: 'suspects', repoId: '3', incidentId: '12', at: '2025-01-06T00:00:00.000Z' })],
+    ]);
+  });
+
+  it('logs and swallows publish failures', async () => {
+    const lines: string[] = [];
+    const n = new RedisUpdateNotifier(
+      { publish: async () => Promise.reject(new Error('redis://secret@host')) },
+      { query: async () => ({ rows: [{ repo_id: '1' }] as never[] }) },
+      new Logger((_l, line) => lines.push(line)),
+    );
+    n.notify('incident', '1');
+    await new Promise((r) => setImmediate(r));
+    expect(lines.join('\n')).toContain('update publish failed');
+    expect(lines.join('\n')).not.toContain('secret');
+  });
+});
+
+describe('createCopilotJobHandler', () => {
+  it('regenerates the summary and notifies only when one was stored', async () => {
+    const sent: string[] = [];
+    const notifier = { notify: (t: string, id: string) => sent.push(`${t} ${id}`) };
+    const ok = createCopilotJobHandler({ summarize: async (id) => ({ outcome: 'validated', incidentId: id }) as never }, notifier);
+    expect(await ok({ data: { incidentId: '5' } })).toEqual({ outcome: 'validated' });
+    const failed = createCopilotJobHandler({ summarize: async () => ({ outcome: 'provider_error' }) as never }, notifier);
+    expect(await failed({ data: { incidentId: '6' } })).toEqual({ outcome: 'provider_error' });
+    expect(await ok({ data: { incidentId: 'x; DROP' } })).toEqual({ outcome: 'invalid_job' });
+    expect(sent).toEqual(['summary 5']);
   });
 });
 

@@ -34,12 +34,16 @@ export async function resolveOpenIncidents(
   now: number,
   quietMs: number,
   series?: { serviceId: string; metric: string },
+  onResolved?: (incidentId: string) => void,
 ): Promise<number> {
   let resolved = 0;
   for (const inc of await store.listOpenIncidents(series)) {
     const points = await store.readSeries(inc.serviceId, inc.metric, new Date(inc.onsetAt), new Date(now));
     const at = findResolution(points, inc, quietMs);
-    if (at !== null && (await store.resolve(inc.id, new Date(at)))) resolved++;
+    if (at !== null && (await store.resolve(inc.id, new Date(at)))) {
+      resolved++;
+      onResolved?.(inc.id);
+    }
   }
   return resolved;
 }

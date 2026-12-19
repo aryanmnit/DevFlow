@@ -1,9 +1,11 @@
+import * as fs from 'fs';
 import { DetectorClient } from '@devflow/detector';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { Pool } from 'pg';
 import { ConfigError, loadWorkerConfig } from './config';
-import { EVENTS_QUEUE } from './constants';
+import { COPILOT_QUEUE, EVENTS_QUEUE } from './constants';
+import { RedisUpdateNotifier, type UpdateNotifier } from './updates';
 import { loadCorrelationConfig } from './correlation/config';
 import { correlateIncident } from './correlation/engine';
 import { PgCorrelationStore } from './correlation/store';
@@ -76,6 +78,38 @@ export function createFailedHandler(
   };
 }
 
+/** Data on every copilot job (apps/api enqueuer.ts). */
+export interface CopilotJobData {
+  incidentId: string;
+}
+
+/** Builds the copilot queue processor: regenerate the summary, then notify the dashboard. */
+export function createCopilotJobHandler(
+  copilot: Pick<IncidentCopilot, 'summarize'>,
+  notifier: UpdateNotifier,
+): (job: { data: CopilotJobData }) => Promise<{ outcome: string }> {
+  return async (job) => {
+    const id = job.data?.incidentId;
+    if (typeof id !== 'string' || !/^[1-9][0-9]{0,18}$/.test(id)) return { outcome: 'invalid_job' };
+    const r = await copilot.summarize(id);
+    if (r.outcome === 'validated' || r.outcome === 'unverified') notifier.notify('summary', id);
+    return { outcome: r.outcome };
+  };
+}
+
+/** Touches `file` every 10 s; the health check fails when it goes stale. */
+function startHeartbeat(file: string, logger: Logger): NodeJS.Timeout {
+  const beat = () => {
+    fs.writeFile(file, String(Date.now()), (err) => {
+      if (err) logger.warn('heartbeat write failed', { error: err.code ?? err.name });
+    });
+  };
+  beat();
+  const t = setInterval(beat, 10_000);
+  t.unref();
+  return t;
+}
+
 export async function main(): Promise<void> {
   const logger = new Logger();
 
@@ -134,6 +168,21 @@ export async function main(): Promise<void> {
   worker.on('failed', (job, err) => void onFailed(job, err));
   worker.on('error', (err) => logger.error('worker error', { error: errorName(err) }));
 
+  // Dashboard live updates over Redis pub/sub. A dedicated connection, since
+  // the BullMQ one may block.
+  const publisher = new Redis(config.redisUrl, { maxRetriesPerRequest: 1 });
+  publisher.on('error', (err: unknown) => logger.error('redis publisher error', { error: errorName(err) }));
+  const notifier = new RedisUpdateNotifier(publisher, pool, logger);
+  const copilot = new IncidentCopilot({ store: new PgCopilotStore(pool), provider: createProvider(llm), logger });
+
+  // Summary regeneration requested through POST /incidents/:id/summarize.
+  const copilotWorker = new Worker<CopilotJobData>(
+    COPILOT_QUEUE,
+    createCopilotJobHandler(copilot, notifier),
+    { connection, concurrency: 1 },
+  );
+  copilotWorker.on('error', (err) => logger.error('copilot worker error', { error: errorName(err) }));
+
   // Anomaly detection scheduler; DETECTOR_SCAN_INTERVAL_MS=0 disables it.
   let detector: DetectorClient | null = null;
   let scheduler: DetectionScheduler | null = null;
@@ -146,7 +195,8 @@ export async function main(): Promise<void> {
         store: new PgIncidentStore(pool),
         logger,
         correlator: { correlate: (i) => correlateIncident(correlationStore, correlation, i) },
-        copilot: new IncidentCopilot({ store: new PgCopilotStore(pool), provider: createProvider(llm), logger }),
+        copilot,
+        notifier,
       },
       {
         intervalMs: detection.scanIntervalMs,
@@ -156,6 +206,10 @@ export async function main(): Promise<void> {
     );
     scheduler.start();
   }
+
+  // Optional liveness file for container health checks (WORKER_HEARTBEAT_FILE).
+  const heartbeatFile = process.env.WORKER_HEARTBEAT_FILE?.trim();
+  const heartbeat = heartbeatFile ? startHeartbeat(heartbeatFile, logger) : null;
 
   let shuttingDown = false;
   const shutdown = (signal: NodeJS.Signals): void => {
@@ -170,7 +224,10 @@ export async function main(): Promise<void> {
         await scheduler?.stop(); // waits for a running scan
         detector?.close();
         await worker.close(); // waits for active jobs
+        await copilotWorker.close();
         await queue.close();
+        if (heartbeat) clearInterval(heartbeat);
+        await publisher.quit().catch(() => publisher.disconnect());
         await connection.quit();
         await pool.end();
         logger.info('shutdown complete');

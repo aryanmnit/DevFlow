@@ -1,11 +1,31 @@
-# DevFlow local infrastructure: TimescaleDB (PostgreSQL 16) and Redis 7.
+# DevFlow local stack: TimescaleDB, Redis, detector, API, worker and dashboard.
 #
 # Compose reads `.env` from this file's directory (infra/), not the repo root.
-# To use the root env file, run from the repository root:
-#   docker compose -f infra/docker-compose.yml --env-file .env up -d
+# Run from the repository root:
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
 #
-# Init scripts in ./database run only when the db-data volume is empty.
+# Init scripts in ./database (001-004) run only when the db-data volume is empty.
 # To re-apply the schema: docker compose -f infra/docker-compose.yml down -v
+#
+# The app services read the root .env at runtime (env_file) and override the
+# hostnames below so they reach db, redis and detector on the compose network.
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: infra/Dockerfile
+    args:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+  image: devflow-app:local
+  env_file:
+    - path: ../.env
+      required: false
+  restart: unless-stopped
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-devflow}:${POSTGRES_PASSWORD:-devflow}@db:5432/${POSTGRES_DB:-devflow}
+  REDIS_URL: redis://redis:6379
+
 services:
   db:
     image: timescale/timescaledb:latest-pg16
@@ -22,6 +42,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
   redis:
     image: redis:7
     ports: ["${REDIS_PORT:-6379}:6379"]
@@ -30,5 +51,69 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  detector:
+    <<: *app
+    command: ["node", "services/detector/dist/main.js"]
+    environment:
+      <<: *app-env
+      DETECTOR_HOST: 0.0.0.0
+      DETECTOR_PORT: "50051"
+    # Plaintext gRPC: published on localhost only (for scan-once from the host).
+    ports: ["127.0.0.1:${DETECTOR_PORT:-50051}:50051"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(50051,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    environment:
+      <<: *app-env
+      PORT: "3000"
+    ports: ["${API_PORT:-3000}:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  worker:
+    <<: *app
+    command: ["node", "apps/worker/dist/main.js"]
+    environment:
+      <<: *app-env
+      DETECTOR_URL: detector:50051
+      WORKER_HEARTBEAT_FILE: /tmp/worker-heartbeat
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      detector: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "const s=require('fs').statSync('/tmp/worker-heartbeat');process.exit(Date.now()-s.mtimeMs<30000?0:1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  web:
+    <<: *app
+    working_dir: /app/apps/web
+    command: ["node", "node_modules/next/dist/bin/next", "start", "-p", "3001"]
+    ports: ["${WEB_PORT:-3001}:3001"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
 volumes:
   db-data:

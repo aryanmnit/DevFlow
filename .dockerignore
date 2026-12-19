@@ -1,0 +1,17 @@
+# Secrets never enter the image; compose passes env at runtime.
+.env
+.env.*
+!.env.example
+.git
+.kiro
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+next-env.d.ts
+# Generated simulator data and evaluation results are not needed at runtime.
+simulator/data/*.csv
+simulator/data/*.json
+simulator/data/live
+eval/*/results

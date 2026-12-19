@@ -5,10 +5,18 @@ export interface AppConfig {
   redisUrl: string; // REDIS_URL, required
   dlqAdminToken: string; // DLQ_ADMIN_TOKEN, required
   queueBackoffDelayMs: number; // QUEUE_BACKOFF_DELAY_MS, positive integer, default 1000
+  jwtSecret: string; // JWT_SECRET, required, at least 32 characters (HS256)
+  webhookRateLimit: number; // WEBHOOK_RATE_LIMIT, requests per window per client IP, default 300
+  webhookRateWindowMs: number; // WEBHOOK_RATE_WINDOW_MS, positive integer, default 60000
+  corsOrigins: string[]; // CORS_ORIGIN, comma-separated, default http://localhost:3001
 }
 
 export const DEFAULT_PORT = 3000;
 export const DEFAULT_QUEUE_BACKOFF_DELAY_MS = 1000;
+export const DEFAULT_WEBHOOK_RATE_LIMIT = 300;
+export const DEFAULT_WEBHOOK_RATE_WINDOW_MS = 60_000;
+export const DEFAULT_CORS_ORIGIN = 'http://localhost:3001';
+export const MIN_JWT_SECRET_LENGTH = 32;
 
 /**
  * Raised when required configuration is missing or invalid.
@@ -68,5 +76,30 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     'QUEUE_BACKOFF_DELAY_MS',
     DEFAULT_QUEUE_BACKOFF_DELAY_MS,
   );
-  return { port, databaseUrl, webhookSecret, redisUrl, dlqAdminToken, queueBackoffDelayMs };
+  const jwtSecret = requireNonEmpty(env, 'JWT_SECRET');
+  if (jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new ConfigError('JWT_SECRET', `must be at least ${MIN_JWT_SECRET_LENGTH} characters`);
+  }
+  const webhookRateLimit = parsePositiveInt(env, 'WEBHOOK_RATE_LIMIT', DEFAULT_WEBHOOK_RATE_LIMIT);
+  const webhookRateWindowMs = parsePositiveInt(
+    env,
+    'WEBHOOK_RATE_WINDOW_MS',
+    DEFAULT_WEBHOOK_RATE_WINDOW_MS,
+  );
+  const corsOrigins = (env.CORS_ORIGIN?.trim() || DEFAULT_CORS_ORIGIN)
+    .split(',')
+    .map((o) => o.trim())
+    .filter((o) => o.length > 0);
+  return {
+    port,
+    databaseUrl,
+    webhookSecret,
+    redisUrl,
+    dlqAdminToken,
+    queueBackoffDelayMs,
+    jwtSecret,
+    webhookRateLimit,
+    webhookRateWindowMs,
+    corsOrigins,
+  };
 }

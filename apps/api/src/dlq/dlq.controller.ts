@@ -7,22 +7,23 @@ import {
   Logger,
   Param,
   Post,
-  UseGuards,
 } from '@nestjs/common';
-import { AdminTokenGuard } from './admin-token.guard';
+import { AllowDlqToken, Roles } from '../auth/decorators';
 import { DlqService, type ReplayResult } from './dlq.service';
 
 /** Positive integer that fits in a Postgres BIGINT (max 19 digits). */
 const DEAD_LETTER_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 
 /**
- * Dead-letter admin endpoints. AdminTokenGuard runs before the handler, so an
- * unauthenticated request gets 401 before `id` is parsed (Req 7.2).
+ * Dead-letter admin endpoints. Needs an admin JWT, or the DLQ admin token until it
+ * is retired. The global guards run before the handler, so an unauthenticated
+ * request gets 401 before `id` is parsed (Req 7.2).
  * Logs record outcome, dead-letter id, and status only; the Authorization
  * header and token are never logged (Req 7.14).
  */
 @Controller('dlq')
-@UseGuards(AdminTokenGuard)
+@Roles('admin')
+@AllowDlqToken()
 export class DlqController {
   private readonly logger = new Logger(DlqController.name);
 

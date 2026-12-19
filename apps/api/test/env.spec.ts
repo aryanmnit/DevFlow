@@ -9,6 +9,7 @@ const SECRET = 'super-secret-value-123';
 const DB_URL = 'postgres://devflow:hunter2@localhost:5432/devflow';
 const REDIS_URL = 'redis://:redis-pass-456@localhost:6379';
 const ADMIN_TOKEN = 'admin-token-value-789';
+const JWT_SECRET = 'jwt-secret-value-0123456789abcdef0123';
 
 /** A complete valid env; individual tests override or delete fields. */
 function validEnv(overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
@@ -17,6 +18,7 @@ function validEnv(overrides: Record<string, string | undefined> = {}): NodeJS.Pr
     DATABASE_URL: DB_URL,
     REDIS_URL,
     DLQ_ADMIN_TOKEN: ADMIN_TOKEN,
+    JWT_SECRET,
   };
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) {
@@ -28,7 +30,7 @@ function validEnv(overrides: Record<string, string | undefined> = {}): NodeJS.Pr
   return env;
 }
 
-const ALL_VALUES = [SECRET, DB_URL, REDIS_URL, ADMIN_TOKEN];
+const ALL_VALUES = [SECRET, DB_URL, REDIS_URL, ADMIN_TOKEN, JWT_SECRET];
 
 function captureError(fn: () => unknown): ConfigError {
   try {
@@ -95,6 +97,25 @@ describe('loadConfig', () => {
     expectNoValues(err.message, ALL_VALUES);
   });
 
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['shorter than 32 characters', 'short-secret'],
+  ])('throws naming JWT_SECRET when it is %s', (_label, value) => {
+    const err = captureError(() => loadConfig(validEnv({ JWT_SECRET: value })));
+    expect(err.variable).toBe('JWT_SECRET');
+    expectNoValues(err.message, [...ALL_VALUES, 'short-secret']);
+  });
+
+  it('reads the webhook rate limit and CORS origins', () => {
+    const cfg = loadConfig(
+      validEnv({ WEBHOOK_RATE_LIMIT: '5', WEBHOOK_RATE_WINDOW_MS: '1000', CORS_ORIGIN: 'http://a, http://b' }),
+    );
+    expect(cfg.webhookRateLimit).toBe(5);
+    expect(cfg.webhookRateWindowMs).toBe(1000);
+    expect(cfg.corsOrigins).toEqual(['http://a', 'http://b']);
+  });
+
   it('throws naming PORT without echoing the value when PORT is invalid', () => {
     const err = captureError(() => loadConfig(validEnv({ PORT: 'not-a-port' })));
     expect(err.message).toContain('PORT');
@@ -129,6 +150,10 @@ describe('loadConfig', () => {
       redisUrl: REDIS_URL,
       dlqAdminToken: ADMIN_TOKEN,
       queueBackoffDelayMs: 250,
+      jwtSecret: JWT_SECRET,
+      webhookRateLimit: 300,
+      webhookRateWindowMs: 60000,
+      corsOrigins: ['http://localhost:3001'],
     });
   });
 

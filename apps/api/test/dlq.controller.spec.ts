@@ -25,6 +25,10 @@ const testConfig: AppConfig = {
   redisUrl: 'redis://localhost:1',
   dlqAdminToken: ADMIN_TOKEN,
   queueBackoffDelayMs: 1000,
+  jwtSecret: 'test-jwt-secret-0123456789abcdef-0123456789',
+  webhookRateLimit: 10_000,
+  webhookRateWindowMs: 60_000,
+  corsOrigins: ['http://localhost:3001'],
 };
 
 class FixedClock extends Clock {

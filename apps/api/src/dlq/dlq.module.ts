@@ -3,7 +3,6 @@ import type { Pool } from 'pg';
 import { DatabaseModule, PG_POOL } from '../database/database.module';
 import { QueueModule } from '../queue/queue.module';
 import { Clock, SystemClock } from '../webhooks/clock';
-import { AdminTokenGuard } from './admin-token.guard';
 import { DeadLetterStore, PgDeadLetterStore } from './dead-letter-store';
 import { DlqController } from './dlq.controller';
 import { DlqService } from './dlq.service';
@@ -13,7 +12,6 @@ import { DlqService } from './dlq.service';
   controllers: [DlqController],
   providers: [
     DlqService,
-    AdminTokenGuard,
     {
       provide: DeadLetterStore,
       inject: [PG_POOL],

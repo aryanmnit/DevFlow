@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
 import { DlqModule } from './dlq/dlq.module';
+import { ReadModule } from './read/read.module';
+import { StreamModule } from './stream/stream.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
-  imports: [ConfigModule, WebhooksModule, DlqModule],
+  imports: [ConfigModule, AuthModule, WebhooksModule, DlqModule, ReadModule, StreamModule],
 })
 export class AppModule {}

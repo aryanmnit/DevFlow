@@ -34,4 +34,12 @@ export class InMemoryEnqueuer extends Enqueuer {
     }
     return this.replaceResult;
   }
+
+  /** Incident ids passed to `requestSummary`, in call order. */
+  readonly summaryRequests: string[] = [];
+
+  async requestSummary(incidentId: string): Promise<void> {
+    if (this.failWith) throw this.failWith;
+    this.summaryRequests.push(incidentId);
+  }
 }

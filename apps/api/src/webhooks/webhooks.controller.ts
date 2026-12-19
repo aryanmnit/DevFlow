@@ -11,6 +11,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { Public } from '../auth/decorators';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/env';
 import { isValidDeliveryId } from './delivery-id';
@@ -29,6 +30,8 @@ function forLog(value: string | undefined): string {
   return value.replace(/[\x00-\x1f\x7f]/g, '?').slice(0, MAX_LOGGED_HEADER_LENGTH);
 }
 
+/** Public: authenticated by the HMAC signature, and rate limited in configureApp. */
+@Public()
 @Controller('webhooks')
 export class WebhooksController {
   private readonly logger = new Logger(WebhooksController.name);

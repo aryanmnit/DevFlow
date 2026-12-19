@@ -16,6 +16,13 @@ export async function bootstrap(): Promise<void> {
   }
 
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  // The dashboard calls the API from another origin. Auth is a bearer token, not cookies.
+  app.enableCors({
+    origin: config.corsOrigins,
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+    maxAge: 600,
+  });
   configureApp(app);
   app.enableShutdownHooks();
   await app.listen(config.port);

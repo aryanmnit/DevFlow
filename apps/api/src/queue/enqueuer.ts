@@ -2,7 +2,7 @@ import type { OnApplicationShutdown } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { buildJobOptions } from './job-options';
-import { EVENT_JOB_NAME } from './queue.constants';
+import { COPILOT_JOB_NAME, EVENT_JOB_NAME } from './queue.constants';
 
 export type ReplaceResult = { status: 'queued' } | { status: 'busy'; state: string };
 
@@ -17,6 +17,13 @@ export abstract class Enqueuer {
   abstract enqueue(deliveryId: string): Promise<void>;
   /** Removes any existing job with this id, then adds a fresh one. Used by replay. */
   abstract replace(deliveryId: string): Promise<ReplaceResult>;
+  /** Asks the worker to regenerate the AI summary of an incident. */
+  abstract requestSummary(incidentId: string): Promise<void>;
+}
+
+/** Data stored on every copilot job. */
+export interface CopilotJobData {
+  incidentId: string;
 }
 
 /** Job states in which the event is still queued or running, so replay must not touch it. */
@@ -27,8 +34,24 @@ export class BullMqEnqueuer extends Enqueuer implements OnApplicationShutdown {
     private readonly queue: Queue<EventJobData>,
     private readonly connection: Redis,
     private readonly backoffDelayMs: number,
+    private readonly copilotQueue: Queue<CopilotJobData>,
   ) {
     super();
+  }
+
+  async requestSummary(incidentId: string): Promise<void> {
+    // Unique id per request: an admin can regenerate as often as needed.
+    await this.copilotQueue.add(
+      COPILOT_JOB_NAME,
+      { incidentId },
+      {
+        jobId: `summarize-${incidentId}-${Date.now()}`,
+        attempts: 2,
+        backoff: { type: 'exponential', delay: this.backoffDelayMs },
+        removeOnComplete: { age: 24 * 60 * 60 },
+        removeOnFail: { count: 1000 },
+      },
+    );
   }
 
   async enqueue(deliveryId: string): Promise<void> {
@@ -50,6 +73,7 @@ export class BullMqEnqueuer extends Enqueuer implements OnApplicationShutdown {
 
   async onApplicationShutdown(): Promise<void> {
     await this.queue.close();
+    await this.copilotQueue.close();
     await this.connection.quit().catch(() => this.connection.disconnect());
   }
 

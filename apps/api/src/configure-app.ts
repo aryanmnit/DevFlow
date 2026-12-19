@@ -1,5 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { APP_CONFIG } from './config/config.module';
+import type { AppConfig } from './config/env';
+import { rateLimit } from './webhooks/rate-limit';
 
 export const WEBHOOK_PATH = '/webhooks/github';
 
@@ -11,6 +14,12 @@ export const WEBHOOK_PATH = '/webhooks/github';
  * replace the raw body, regardless of body-parser internals.
  */
 export function configureApp(app: INestApplication): void {
+  const config = app.get<AppConfig>(APP_CONFIG);
+  // Rate limiting runs first, so a rejected request never has its body read.
+  app.use(
+    WEBHOOK_PATH,
+    rateLimit({ limit: config.webhookRateLimit, windowMs: config.webhookRateWindowMs }),
+  );
   const json = express.json({ limit: '1mb' });
   const jsonExceptWebhook: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
     if (isWebhookPath(req.path)) {

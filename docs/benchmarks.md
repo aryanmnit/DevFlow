@@ -254,7 +254,7 @@ Produced by `eval/ai/evaluate.ts`. Raw numbers and per-case results: `eval/ai/re
 Rows labeled "mock (pipeline check)" use the mock provider and are not AI accuracy.
 
 Real-model runs:
-- `openai/gpt-oss-120b via api.groq.com`: **single seed (42) only**; held-out seeds not run, so these numbers are not yet checked on other data.
+- `openai/gpt-oss-120b via api.groq.com`: seeds 7, 42.
 
 - Cases: the primary incident of each scenario, matched as in the correlation evaluation
   (service, metric, onset within 5 min). One copilot call per incident, sequentially.
@@ -274,10 +274,11 @@ Real-model runs:
 
 | Seed | Date | Provider / gateway | Model | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | Invalid JSON | Provider errors | No-cause: null or low |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 42 | 2026-12-19 | mock (pipeline check) | mock | 95.2% (20/21) | 95.2% (20/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
-| 7 | 2026-12-19 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
-| 1337 | 2026-12-19 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
-| 42 | 2026-12-18 (**scored on old labels, rerun pending**) | api.groq.com | openai/gpt-oss-120b | 90.5% (19/21) | 85.7% (18/21) | 100.0% (20/20) | 0.0% (0/126) | 0 | 2 | 0 | 0 | no |
+| 42 | 2026-12-21 | mock (pipeline check) | mock | 95.2% (20/21) | 95.2% (20/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 7 | 2026-12-21 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 1337 | 2026-12-21 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 42 | 2026-12-21 | api.groq.com | openai/gpt-oss-120b | 95.2% (20/21) | 90.5% (19/21) | 100.0% (22/22) | 0.7% (1/135) | 1 | 0 | 0 | 0 | yes |
+| 7 | 2026-12-21 | api.groq.com | openai/gpt-oss-120b | 90.5% (19/21) | 81.0% (17/21) | 100.0% (21/21) | 0.7% (1/146) | 1 | 1 | 0 | 0 | yes |
 
 Caveat: synthetic data from the same simulator as the correlation evaluation.
 <!-- ai-evaluation:end -->

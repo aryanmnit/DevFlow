@@ -90,16 +90,18 @@ not production traffic. Full tables: [docs/benchmarks.md](docs/benchmarks.md).
 | 7 | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 0/1 |
 | 1337 | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 0/1 |
 
-**AI copilot** (model `openai/gpt-oss-120b` via the Groq gateway, `api.groq.com`):
+**AI copilot** (model `openai/gpt-oss-120b` via the Groq gateway, `api.groq.com`,
+simulated data, run 2026-12-21 on the corrected labels):
 
-The rerun on the corrected labels hit the gateway's daily rate limit (every
-call returned 429), so no real-model result on the current labels exists yet.
-The last real-model run (seed 42, 2026-12-18, **old labels**) scored AI Top-1
-85.7% (18/21) against engine Top-1 90.5% (19/21), with 0.0% invalid citations
-(0/126), 100% agreement with the engine (20/20 stored summaries) and 2
-schema-invalid responses. The AI did not answer null or low confidence for the
-no-cause case. Mock-provider rows in benchmarks.md check the pipeline only and
-are not AI accuracy.
+| Seed | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | No-cause: null or low |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 42 | 95.2% (20/21) | 90.5% (19/21) | 100.0% (22/22) | 0.7% (1/135) | 1 | 0 | yes |
+| 7 | 90.5% (19/21) | 81.0% (17/21) | 100.0% (21/21) | 0.7% (1/146) | 1 | 1 | yes |
+
+On both seeds the AI agreed with the engine on every stored summary. It did not
+improve on the engine's Top-1. Seed 1337 has no real-model result yet because the
+run hit the gateway's rate limit. Mock-provider rows in benchmarks.md check the
+pipeline only and are not AI accuracy.
 
 **Detector throughput** (AMD Ryzen 5 7520U, Node 22, 105,600 points, median of 5 runs):
 495,292 points/s in process; 198,877 points/s over gRPC including the database read.

@@ -25,7 +25,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Pool } from 'pg';
-import { createProvider, eventIdFromCitation, IncidentCopilot, loadLlmConfig, PgCopilotStore, type CopilotOutcome } from '@devflow/worker/dist/llm';
+import { createProvider, eventIdFromCitation, IncidentCopilot, LlmError, loadLlmConfig, PgCopilotStore, type CopilotOutcome, type LlmProvider } from '@devflow/worker/dist/llm';
 import { Logger } from '@devflow/worker/dist/logger';
 import { GROUND_TRUTH, REPO_ROOT, arg, requireDatabaseUrl, writeSection } from '../detection/report';
 
@@ -182,7 +182,21 @@ async function main(): Promise<void> {
   if (!Number.isFinite(toleranceMin) || toleranceMin < 0) throw new Error('--tolerance-min must be a non-negative number');
   const gt = JSON.parse(fs.readFileSync(GROUND_TRUTH, 'utf8')) as GroundTruth;
   const llm = loadLlmConfig(process.env);
-  const provider = createProvider(llm);
+  const inner = createProvider(llm);
+  // A 429 that survives the provider's own backoff means the gateway quota is spent: stop, write nothing.
+  let rateLimited = false;
+  const provider: LlmProvider = {
+    kind: inner.kind,
+    model: inner.model,
+    complete: async (req) => {
+      try {
+        return await inner.complete(req);
+      } catch (err) {
+        if (err instanceof LlmError && err.code === 'rate_limited') rateLimited = true;
+        throw err;
+      }
+    },
+  };
   const expected = arg('--expect-provider');
   if (expected !== undefined && expected !== provider.kind) {
     throw new Error(`--expect-provider ${expected}, but the environment resolves to ${provider.kind}`);
@@ -212,6 +226,9 @@ async function main(): Promise<void> {
       const engineTop1 = causal === null ? engine === null : engine?.deliveryId === causal;
       // Sequential on purpose: one call at a time.
       const r = await copilot.summarize(inc.id);
+      if (rateLimited) {
+        throw new Error(`rate limited after backoff at ${s.scenario_id} (${cases.length} cases done); no result written`);
+      }
       models.add(r.model);
       outcomes[r.outcome]++;
       const stored = r.summary !== null;
@@ -287,6 +304,9 @@ async function main(): Promise<void> {
   }
 
   if (process.argv.includes('--no-write')) return;
+  if (result.provider !== 'mock' && outcomes.validated + outcomes.unverified === 0) {
+    throw new Error('no usable responses from the real provider; no result written');
+  }
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
   fs.writeFileSync(path.join(RESULTS_DIR, resultFile(result)), `${JSON.stringify(result, null, 2)}\n`);
   writeSection('ai-evaluation', section());

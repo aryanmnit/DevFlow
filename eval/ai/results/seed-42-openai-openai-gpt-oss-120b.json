@@ -1,46 +1,45 @@
 {
   "seed": 42,
-  "date": "2026-12-18",
+  "date": "2026-12-21",
   "provider": "openai",
   "gateway": "api.groq.com",
   "models": [
     "openai/gpt-oss-120b"
   ],
-  "note": "scored on old labels, rerun pending",
   "toleranceMin": 5,
   "primaryCases": 22,
   "engineTop1": {
     "n": 21,
-    "k": 19
+    "k": 20
   },
   "aiTop1": {
     "n": 21,
-    "k": 18
+    "k": 19
   },
   "agreement": {
-    "n": 20,
-    "k": 20
+    "n": 22,
+    "k": 22
   },
   "citations": {
-    "total": 126,
-    "invalid": 0
+    "total": 135,
+    "invalid": 1
   },
   "outcomes": {
-    "validated": 20,
-    "unverified": 0,
+    "validated": 21,
+    "unverified": 1,
     "invalid_json": 0,
-    "invalid_schema": 2,
+    "invalid_schema": 0,
     "provider_error": 0,
     "not_found": 0
   },
   "noCause": [
     {
       "scenario": "scn_026",
-      "incidentId": "22",
+      "incidentId": "2",
       "outcome": "validated",
       "suspectId": "evt_469",
-      "confidence": "medium",
-      "hedged": false
+      "confidence": "low",
+      "hedged": true
     }
   ],
   "cases": [
@@ -56,7 +55,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 7,
+      "citations": 6,
       "invalidCitations": 0
     },
     {
@@ -68,7 +67,7 @@
       "engineTop1": true,
       "outcome": "validated",
       "aiSuspect": "evt_48",
-      "confidence": "high",
+      "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
       "citations": 6,
@@ -123,12 +122,12 @@
       "scenario": "scn_006",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "27",
+      "incidentId": "9",
       "engineAnswer": "evt_109",
       "engineTop1": true,
       "outcome": "validated",
       "aiSuspect": "evt_109",
-      "confidence": "low",
+      "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
       "citations": 7,
@@ -146,7 +145,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 7,
+      "citations": 6,
       "invalidCitations": 0
     },
     {
@@ -168,15 +167,15 @@
       "scenario": "scn_009",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "29",
-      "engineAnswer": "evt_159",
-      "engineTop1": false,
+      "incidentId": "1",
+      "engineAnswer": "evt_162",
+      "engineTop1": true,
       "outcome": "validated",
-      "aiSuspect": "evt_159",
+      "aiSuspect": "evt_162",
       "confidence": "medium",
-      "aiTop1": false,
+      "aiTop1": true,
       "agrees": true,
-      "citations": 9,
+      "citations": 6,
       "invalidCitations": 0
     },
     {
@@ -191,7 +190,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 6,
+      "citations": 7,
       "invalidCitations": 0
     },
     {
@@ -201,12 +200,12 @@
       "incidentId": "21",
       "engineAnswer": "evt_212",
       "engineTop1": true,
-      "outcome": "invalid_schema",
-      "aiSuspect": null,
-      "confidence": null,
-      "aiTop1": false,
-      "agrees": null,
-      "citations": 0,
+      "outcome": "validated",
+      "aiSuspect": "evt_212",
+      "confidence": "medium",
+      "aiTop1": true,
+      "agrees": true,
+      "citations": 6,
       "invalidCitations": 0
     },
     {
@@ -221,7 +220,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 8,
+      "citations": 5,
       "invalidCitations": 0
     },
     {
@@ -231,12 +230,12 @@
       "incidentId": "31",
       "engineAnswer": "evt_254",
       "engineTop1": false,
-      "outcome": "invalid_schema",
-      "aiSuspect": null,
-      "confidence": null,
+      "outcome": "validated",
+      "aiSuspect": "evt_254",
+      "confidence": "medium",
       "aiTop1": false,
-      "agrees": null,
-      "citations": 0,
+      "agrees": true,
+      "citations": 5,
       "invalidCitations": 0
     },
     {
@@ -251,14 +250,14 @@
       "confidence": "high",
       "aiTop1": true,
       "agrees": true,
-      "citations": 7,
+      "citations": 5,
       "invalidCitations": 0
     },
     {
       "scenario": "scn_015",
       "faultType": "dependency_failure",
       "hasCause": true,
-      "incidentId": "33",
+      "incidentId": "10",
       "engineAnswer": "evt_281",
       "engineTop1": true,
       "outcome": "validated",
@@ -266,7 +265,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 5,
+      "citations": 7,
       "invalidCitations": 0
     },
     {
@@ -281,7 +280,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 7,
+      "citations": 6,
       "invalidCitations": 0
     },
     {
@@ -296,7 +295,7 @@
       "confidence": "high",
       "aiTop1": true,
       "agrees": true,
-      "citations": 5,
+      "citations": 7,
       "invalidCitations": 0
     },
     {
@@ -311,7 +310,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 6,
+      "citations": 7,
       "invalidCitations": 0
     },
     {
@@ -321,13 +320,13 @@
       "incidentId": "12",
       "engineAnswer": "evt_400",
       "engineTop1": true,
-      "outcome": "validated",
+      "outcome": "unverified",
       "aiSuspect": "evt_400",
       "confidence": "medium",
-      "aiTop1": true,
+      "aiTop1": false,
       "agrees": true,
       "citations": 7,
-      "invalidCitations": 0
+      "invalidCitations": 1
     },
     {
       "scenario": "scn_024",
@@ -341,7 +340,7 @@
       "confidence": "medium",
       "aiTop1": true,
       "agrees": true,
-      "citations": 6,
+      "citations": 7,
       "invalidCitations": 0
     },
     {
@@ -363,15 +362,15 @@
       "scenario": "scn_026",
       "faultType": "dependency_failure",
       "hasCause": false,
-      "incidentId": "22",
+      "incidentId": "2",
       "engineAnswer": "evt_469",
       "engineTop1": false,
       "outcome": "validated",
       "aiSuspect": "evt_469",
-      "confidence": "medium",
+      "confidence": "low",
       "aiTop1": false,
       "agrees": true,
-      "citations": 5,
+      "citations": 7,
       "invalidCitations": 0
     }
   ]

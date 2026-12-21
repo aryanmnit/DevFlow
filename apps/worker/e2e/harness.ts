@@ -177,6 +177,7 @@ export function newDeliveryId(): string {
 export class E2eHarness {
   readonly webhookSecret = crypto.randomBytes(32).toString('hex');
   readonly adminToken = crypto.randomBytes(32).toString('hex');
+  readonly jwtSecret = crypto.randomBytes(32).toString('hex');
 
   private postgres?: StartedPostgreSqlContainer;
   private redis?: StartedRedisContainer;
@@ -263,6 +264,14 @@ export class E2eHarness {
       'REDIS_URL',
       'GITHUB_WEBHOOK_SECRET',
       'DLQ_ADMIN_TOKEN',
+      'JWT_SECRET',
+      'LLM_PROVIDER',
+      'LLM_API_KEY',
+      'LLM_BASE_URL',
+      'LLM_MODEL',
+      'DETECTOR_SCAN_INTERVAL_MS',
+      'WEBHOOK_RATE_LIMIT',
+      'WEBHOOK_RATE_WINDOW_MS',
       'QUEUE_BACKOFF_DELAY_MS',
       'WORKER_CONCURRENCY',
       'WORKER_LOCK_DURATION_MS',
@@ -274,6 +283,9 @@ export class E2eHarness {
     env.DATABASE_URL = this.databaseUrl;
     env.REDIS_URL = this.redisUrl;
     env.NODE_ENV = 'test';
+    // Offline copilot and no detection scheduler in these tests.
+    env.LLM_PROVIDER = 'mock';
+    env.DETECTOR_SCAN_INTERVAL_MS = '0';
     return env;
   }
 
@@ -298,6 +310,9 @@ export class E2eHarness {
     env.PORT = String(this.apiPort);
     env.GITHUB_WEBHOOK_SECRET = this.webhookSecret;
     env.DLQ_ADMIN_TOKEN = this.adminToken;
+    env.JWT_SECRET = this.jwtSecret;
+    // The replay test sends 1,000+ deliveries from one IP; the per-IP limit is tested in the API unit tests.
+    env.WEBHOOK_RATE_LIMIT = '100000';
     env.QUEUE_BACKOFF_DELAY_MS = String(QUEUE_BACKOFF_DELAY_MS);
     this.api = this.spawnNode('api', API_ENTRY, env);
     await this.waitForApiReady(this.api);

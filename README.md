@@ -65,7 +65,9 @@ later. Open the dashboard, paste the token, and watch the incident open, the
 suspects rank, and the AI summary appear.
 
 Tests: `pnpm test` (no Docker needed), `pnpm test:e2e` (Docker, includes the
-replay test).
+replay test). Rerun the evaluation for one seed with
+`pwsh scripts/eval-seed.ps1 -Seed 42 [-Real]` after `pnpm build`; it uses a
+separate compose project (`devfloweval`) and deletes that project's volume first.
 
 ## Measured results
 
@@ -102,10 +104,11 @@ are not AI accuracy.
 **Detector throughput** (AMD Ryzen 5 7520U, Node 22, 105,600 points, median of 5 runs):
 495,292 points/s in process; 198,877 points/s over gRPC including the database read.
 
-**Replay test**: `apps/worker/e2e/replay.e2e.ts` sends one signed delivery
-1,000 times while killing the worker at least 3 times, and asserts exactly one
-event row, one deployment row and no dead letters. Its pass/fail is checked by
-`pnpm test:e2e`; benchmarks.md does not record a timing for it.
+**Replay test** (`pnpm test:e2e`, 2026-12-19): one signed delivery sent 1,000
+times while the worker was SIGKILLed 4 times gave 1 accepted (202) and 999
+duplicate (200) responses, **1** events row, **1** deployments row and **0**
+dead_letters rows, in 19.2 s. The dead-letter replay and database-outage retry
+scenarios also passed.
 Webhook ingestion throughput has not been measured yet (no k6 run).
 
 ## Limitations

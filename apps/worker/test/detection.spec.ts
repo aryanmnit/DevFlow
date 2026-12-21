@@ -197,6 +197,34 @@ describe('RedisUpdateNotifier', () => {
     ]);
   });
 
+  it('publishes a processed event with its delivery id', async () => {
+    const published: [string, string][] = [];
+    const n = new RedisUpdateNotifier(
+      { publish: async (c: string, m: string) => published.push([c, m]) },
+      { query: async () => ({ rows: [{ id: '8', repo_id: '3' }] as never[] }) },
+      new Logger(() => undefined),
+      () => new Date('2025-01-06T00:00:00Z'),
+    );
+    await n.publishEvent('d-1');
+    expect(published).toEqual([
+      [
+        UPDATES_CHANNEL,
+        JSON.stringify({ type: 'event', repoId: '3', eventId: '8', deliveryId: 'd-1', at: '2025-01-06T00:00:00.000Z' }),
+      ],
+    ]);
+  });
+
+  it('publishes nothing for an event without a repository', async () => {
+    const published: string[] = [];
+    const n = new RedisUpdateNotifier(
+      { publish: async (_c: string, m: string) => published.push(m) },
+      { query: async () => ({ rows: [{ id: '8', repo_id: null }] as never[] }) },
+      new Logger(() => undefined),
+    );
+    await n.publishEvent('d-1');
+    expect(published).toEqual([]);
+  });
+
   it('logs and swallows publish failures', async () => {
     const lines: string[] = [];
     const n = new RedisUpdateNotifier(

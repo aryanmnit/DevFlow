@@ -173,6 +173,10 @@ export async function main(): Promise<void> {
   const publisher = new Redis(config.redisUrl, { maxRetriesPerRequest: 1 });
   publisher.on('error', (err: unknown) => logger.error('redis publisher error', { error: errorName(err) }));
   const notifier = new RedisUpdateNotifier(publisher, pool, logger);
+  // The job id is the delivery id (Req 2.4).
+  worker.on('completed', (job) => {
+    if (job.id !== undefined) notifier.notifyEvent(job.id);
+  });
   const copilot = new IncidentCopilot({ store: new PgCopilotStore(pool), provider: createProvider(llm), logger });
 
   // Summary regeneration requested through POST /incidents/:id/summarize.

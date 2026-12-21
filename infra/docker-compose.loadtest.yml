@@ -1,0 +1,7 @@
+# Overlay for load tests only (scripts/load-test.ps1). Raises the per-IP webhook
+# rate limit, because every k6 request comes from one container IP.
+# Never use this file for a normal run.
+services:
+  api:
+    environment:
+      WEBHOOK_RATE_LIMIT: "100000000"

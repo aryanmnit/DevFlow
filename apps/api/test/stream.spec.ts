@@ -158,6 +158,13 @@ describe('parseUpdate', () => {
     expect(parseUpdate(JSON.stringify(update('3', '4')))).toEqual(update('3', '4'));
   });
 
+  it('accepts an event update with its delivery id', () => {
+    const e = { type: 'event', repoId: '1', eventId: '9', deliveryId: 'a1b2-c3', at: '2025-01-06T00:00:00.000Z' };
+    expect(parseUpdate(JSON.stringify(e))).toEqual(e);
+    expect(parseUpdate(JSON.stringify({ ...e, deliveryId: 'a:b' }))).toBeNull();
+    expect(parseUpdate(JSON.stringify({ ...e, eventId: undefined }))).toBeNull();
+  });
+
   it.each(['not json', '{}', JSON.stringify({ type: 'drop', repoId: '1', incidentId: '1' }), JSON.stringify({ type: 'incident', repoId: 1, incidentId: '1' })])(
     'drops %p',
     (raw) => {

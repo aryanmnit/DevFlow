@@ -14,7 +14,9 @@ export const useLive = () => useContext(LiveContext);
 
 interface UpdateMessage {
   type: 'update';
-  update: { type: 'incident' | 'suspects' | 'summary'; repoId: string; incidentId: string; at: string };
+  update:
+    | { type: 'incident' | 'suspects' | 'summary'; repoId: string; incidentId: string; at: string }
+    | { type: 'event'; repoId: string; eventId: string; deliveryId: string; at: string };
 }
 
 /**
@@ -64,6 +66,11 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
         if (m.type !== 'update') return;
         const { update } = msg as UpdateMessage;
         setLastUpdate(update.at);
+        if (update.type === 'event') {
+          void client.invalidateQueries({ queryKey: ['deployments'] });
+          void client.invalidateQueries({ queryKey: ['analytics'] });
+          return;
+        }
         void client.invalidateQueries({ queryKey: ['incidents'] });
         void client.invalidateQueries({ queryKey: ['incident', update.incidentId] });
         void client.invalidateQueries({ queryKey: ['services'] });

@@ -35,6 +35,32 @@ export class RedisUpdateNotifier implements UpdateNotifier {
     );
   }
 
+  /** Tells the dashboard a webhook event was processed (deployment timeline, freshness). Never throws. */
+  notifyEvent(deliveryId: string): void {
+    void this.publishEvent(deliveryId).catch((err: unknown) =>
+      this.logger.warn('update publish failed', { type: 'event', error: err instanceof Error ? err.name : typeof err }),
+    );
+  }
+
+  async publishEvent(deliveryId: string): Promise<void> {
+    const { rows } = await this.db.query<{ id: string; repo_id: string | null }>(
+      'SELECT id, repo_id FROM events WHERE delivery_id = $1',
+      [deliveryId],
+    );
+    const row = rows[0];
+    if (!row || row.repo_id === null) return;
+    await this.redis.publish(
+      UPDATES_CHANNEL,
+      JSON.stringify({
+        type: 'event',
+        repoId: String(row.repo_id),
+        eventId: String(row.id),
+        deliveryId,
+        at: this.now().toISOString(),
+      }),
+    );
+  }
+
   async publish(type: UpdateType, incidentId: string): Promise<void> {
     const { rows } = await this.db.query<{ repo_id: string }>(
       'SELECT s.repo_id FROM incidents i JOIN services s ON s.id = i.service_id WHERE i.id = $1',

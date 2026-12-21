@@ -68,6 +68,8 @@ Tests: `pnpm test` (no Docker needed), `pnpm test:e2e` (Docker, includes the
 replay test). Rerun the evaluation for one seed with
 `pwsh scripts/eval-seed.ps1 -Seed 42 [-Real]` after `pnpm build`; it uses a
 separate compose project (`devfloweval`) and deletes that project's volume first.
+The load test, `powershell -File scripts/load-test.ps1 -WebhookRate 50`, works the
+same way with project `devflowbench` and runs k6 in the `grafana/k6` container.
 
 ## Measured results
 
@@ -111,7 +113,17 @@ times while the worker was SIGKILLed 4 times gave 1 accepted (202) and 999
 duplicate (200) responses, **1** events row, **1** deployments row and **0**
 dead_letters rows, in 19.2 s. The dead-letter replay and database-outage retry
 scenarios also passed.
-Webhook ingestion throughput has not been measured yet (no k6 run).
+**Load test** (k6, `scripts/load-test.ps1`, 2026-12-21, one API and one worker
+in Docker Desktop on the same laptop as k6, seed 42 data loaded):
+
+| Offered webhooks/s | Accepted/s | Webhook p95 | Read p95 (`/incidents`) | Webhook to WebSocket p50 / p95 |
+|---:|---:|---:|---:|---:|
+| 50 | 49.2 | 835 ms | 993 ms | 31 ms / 907 ms |
+| 200 | 86.0 | 6,649 ms | 6,231 ms | 4,623 ms / 6,761 ms |
+
+Ingestion saturates at about 85 webhooks/s, limited by the single API process
+(about 93% CPU). No webhook was rejected or lost, and the worker queue drained
+within 1.4 s of each run. Per-endpoint numbers: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Limitations
 

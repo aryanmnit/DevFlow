@@ -6,7 +6,8 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
-    "lint": "next typegen && tsc --noEmit"
+    "lint": "next typegen && tsc --noEmit",
+    "test:ui": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.8",
@@ -16,6 +17,7 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",

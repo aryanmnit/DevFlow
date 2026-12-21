@@ -8,6 +8,7 @@
     "build": "pnpm -r --if-present run build",
     "test": "pnpm -r --workspace-concurrency=1 --if-present run test",
     "test:e2e": "pnpm -r --if-present run test:e2e",
+    "test:ui": "pnpm --filter @devflow/web run test:ui",
     "lint": "pnpm -r --if-present run lint",
     "mint-dev-jwt": "node --env-file=.env scripts/mint-dev-jwt.mjs"
   },

@@ -65,7 +65,10 @@ later. Open the dashboard, paste the token, and watch the incident open, the
 suspects rank, and the AI summary appear.
 
 Tests: `pnpm test` (no Docker needed), `pnpm test:e2e` (Docker, includes the
-replay test). Rerun the evaluation for one seed with
+replay test). `pnpm test:ui` runs the Playwright test (`apps/web/e2e/`) against
+the running stack: it starts one live scenario and checks that the new incident
+and its top suspect appear on the dashboard without a reload (about 1.5 min).
+Install the browser once with `pnpm --filter @devflow/web exec playwright install chromium`. Rerun the evaluation for one seed with
 `pwsh scripts/eval-seed.ps1 -Seed 42 [-Real]` after `pnpm build`; it uses a
 separate compose project (`devfloweval`) and deletes that project's volume first.
 The load test, `powershell -File scripts/load-test.ps1 -WebhookRate 50`, works the

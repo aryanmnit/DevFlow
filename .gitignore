@@ -16,3 +16,6 @@ simulator/data/ground_truth.json
 next-env.d.ts
 *.tsbuildinfo
 simulator/data/live/
+# Playwright (apps/web)
+test-results/
+playwright-report/

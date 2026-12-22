@@ -154,7 +154,17 @@ describe('loadConfig', () => {
       webhookRateLimit: 300,
       webhookRateWindowMs: 60000,
       corsOrigins: ['http://localhost:3001'],
+      metricsPort: 9464,
+      metricsHost: '127.0.0.1',
     });
+  });
+
+  it('reads METRICS_PORT (0 disables) and rejects invalid values', () => {
+    expect(loadConfig(validEnv({ METRICS_PORT: '0' })).metricsPort).toBe(0);
+    expect(loadConfig(validEnv({ METRICS_PORT: '9100', METRICS_HOST: '0.0.0.0' }))).toMatchObject({ metricsPort: 9100, metricsHost: '0.0.0.0' });
+    for (const v of ['-1', 'abc', '70000']) {
+      expect(captureError(() => loadConfig(validEnv({ METRICS_PORT: v }))).variable).toBe('METRICS_PORT');
+    }
   });
 
   it('defaults port to 3000 when PORT is unset', () => {

@@ -10,12 +10,16 @@ export interface WorkerConfig {
    * unresponsive database fails the Attempt as a Retryable_Error instead of hanging.
    */
   dbTimeoutMs: number;
+  metricsPort: number; // METRICS_PORT, Prometheus listener, default 9465, 0 disables
+  metricsHost: string; // METRICS_HOST, default 127.0.0.1
 }
 
 export const DEFAULT_CONCURRENCY = 1;
 export const DEFAULT_LOCK_DURATION_MS = 30000;
 export const DEFAULT_POST_WRITE_DELAY_MS = 0;
 export const DEFAULT_DB_TIMEOUT_MS = 0;
+export const DEFAULT_METRICS_PORT = 9465;
+export const DEFAULT_METRICS_HOST = '127.0.0.1';
 
 /**
  * Raised when required configuration is missing or invalid.
@@ -78,5 +82,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     0,
   );
   const dbTimeoutMs = parseInteger(env, 'WORKER_DB_TIMEOUT_MS', DEFAULT_DB_TIMEOUT_MS, 0);
-  return { databaseUrl, redisUrl, concurrency, lockDurationMs, postWriteDelayMs, dbTimeoutMs };
+  const metricsPort = parseInteger(env, 'METRICS_PORT', DEFAULT_METRICS_PORT, 0);
+  if (metricsPort > 65535) throw new ConfigError('METRICS_PORT', 'must be an integer between 0 and 65535');
+  const metricsHost = env.METRICS_HOST?.trim() || DEFAULT_METRICS_HOST;
+  return { databaseUrl, redisUrl, concurrency, lockDurationMs, postWriteDelayMs, dbTimeoutMs, metricsPort, metricsHost };
 }

@@ -10,6 +10,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import type { Server } from 'http';
 import { APP_CONFIG, ConfigModule } from '../config/config.module';
 import type { AppConfig } from '../config/env';
+import { ApiMetrics } from '../telemetry/metrics';
 import { StreamServer } from './stream-server';
 import { RedisUpdateSource, UpdateSource } from './updates';
 
@@ -43,10 +44,13 @@ export class StreamGateway implements OnApplicationBootstrap, OnApplicationShutd
   providers: [
     {
       provide: UpdateSource,
-      inject: [APP_CONFIG],
-      useFactory: (config: AppConfig): UpdateSource => {
+      inject: [APP_CONFIG, ApiMetrics],
+      useFactory: (config: AppConfig, metrics: ApiMetrics): UpdateSource => {
         const logger = new Logger('Stream');
-        return new RedisUpdateSource(config.redisUrl, (name) => logger.error(`redis error=${name}`));
+        return new RedisUpdateSource(config.redisUrl, (name) => {
+          metrics.errors.inc({ component: 'redis' });
+          logger.error(`redis error=${name}`);
+        });
       },
     },
     StreamGateway,

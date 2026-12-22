@@ -31,6 +31,8 @@ export const baseConfig: AppConfig = {
   webhookRateLimit: 10_000,
   webhookRateWindowMs: 60_000,
   corsOrigins: ['http://localhost:3001'],
+  metricsPort: 0,
+  metricsHost: '127.0.0.1',
 };
 
 export interface TokenOptions {

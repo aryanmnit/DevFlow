@@ -1,3 +1,5 @@
+// Must stay the first import: tracing patches http, express, pg and ioredis as they load.
+import { tracing } from './instrument';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
@@ -25,6 +27,9 @@ export async function bootstrap(): Promise<void> {
   });
   configureApp(app);
   app.enableShutdownHooks();
+  // Flush buffered spans after Nest has closed (enableShutdownHooks handles SIGTERM/SIGINT).
+  const sdk = tracing;
+  if (sdk) process.once('beforeExit', () => void sdk.shutdown().catch(() => undefined));
   await app.listen(config.port);
 }
 

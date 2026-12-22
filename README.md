@@ -49,6 +49,18 @@ and the dashboard (http://localhost:3001). Leave `LLM_API_KEY` empty to use the
 offline mock copilot; set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for any
 OpenAI-compatible gateway.
 
+The same command starts DevFlow's own observability, on localhost only:
+
+| Service | URL | What |
+|---|---|---|
+| Grafana | http://localhost:3002 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`) | "DevFlow overview" dashboard: webhooks/s by status, webhook and per-route p95 latency, queue depth, job processing and queue-wait p95, job outcomes, errors, dead letters |
+| Prometheus | http://localhost:9090 | Scrapes `api:9464/metrics` and `worker:9465/metrics` every 15 s |
+| Jaeger | http://localhost:16686 | OpenTelemetry traces (OTLP/HTTP) from `devflow-api` and `devflow-worker`: HTTP, Nest handlers, Postgres and Redis spans |
+
+The Prometheus ports are not published to the host. Metric labels are route
+templates (`/incidents/:id`), methods and status codes, never raw paths.
+Traces record SQL text with `$n` placeholders, not values, request bodies or headers.
+
 ## Demo
 
 ```sh

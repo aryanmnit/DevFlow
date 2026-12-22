@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { APP_CONFIG } from './config/config.module';
 import type { AppConfig } from './config/env';
+import { ApiMetrics } from './telemetry/metrics';
 import { rateLimit } from './webhooks/rate-limit';
 
 export const WEBHOOK_PATH = '/webhooks/github';
@@ -15,6 +16,8 @@ export const WEBHOOK_PATH = '/webhooks/github';
  */
 export function configureApp(app: INestApplication): void {
   const config = app.get<AppConfig>(APP_CONFIG);
+  // First, so every response (including 429s and parser errors) is measured.
+  app.use(app.get(ApiMetrics).middleware());
   // Rate limiting runs first, so a rejected request never has its body read.
   app.use(
     WEBHOOK_PATH,

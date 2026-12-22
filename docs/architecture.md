@@ -50,3 +50,20 @@ flowchart TD
    evidence to the LLM, validates the JSON and its citations, and stores the
    summary with `validated` true or false.
 6. The API pushes updates over the WebSocket to subscribed, authorized clients.
+
+## Observability of DevFlow itself
+
+- **Metrics:** the API and the worker each serve Prometheus text at `GET /metrics` on a
+  separate port (`METRICS_PORT`: 9464 and 9465 in compose; 0 disables). The API's main-port
+  `/metrics` stays the dashboard's metric-series endpoint. API: `devflow_webhooks_total{status}`,
+  `devflow_http_request_duration_seconds{method,route,status}` (route template, never the raw path),
+  `devflow_errors_total{component}`. Worker: `devflow_queue_jobs{queue,state}` (sampled from
+  BullMQ at scrape time), `devflow_job_duration_seconds{queue,outcome}`, `devflow_job_wait_seconds{queue}`,
+  `devflow_jobs_total{queue,outcome}`, `devflow_errors_total{kind}`, `devflow_dead_letters_total`.
+  Both also export Node process metrics (`devflow_api_*`, `devflow_worker_*`).
+- **Traces:** OpenTelemetry NodeSDK, loaded before any other module (`src/instrument.ts`), with
+  HTTP, Express, Nest, pg and ioredis instrumentation. Off unless `OTEL_EXPORTER_OTLP_ENDPOINT`
+  or `OTEL_TRACES_EXPORTER` is set; compose sends OTLP/HTTP to Jaeger.
+- **Compose:** Prometheus (`infra/observability/prometheus.yml`), Grafana with a provisioned
+  datasource and the "DevFlow overview" dashboard (`infra/observability/grafana/`), and Jaeger.
+  All three UIs bind to 127.0.0.1.

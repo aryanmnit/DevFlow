@@ -9,6 +9,8 @@ export interface AppConfig {
   webhookRateLimit: number; // WEBHOOK_RATE_LIMIT, requests per window per client IP, default 300
   webhookRateWindowMs: number; // WEBHOOK_RATE_WINDOW_MS, positive integer, default 60000
   corsOrigins: string[]; // CORS_ORIGIN, comma-separated, default http://localhost:3001
+  metricsPort: number; // METRICS_PORT, Prometheus listener, default 9464, 0 disables
+  metricsHost: string; // METRICS_HOST, default 127.0.0.1
 }
 
 export const DEFAULT_PORT = 3000;
@@ -16,6 +18,8 @@ export const DEFAULT_QUEUE_BACKOFF_DELAY_MS = 1000;
 export const DEFAULT_WEBHOOK_RATE_LIMIT = 300;
 export const DEFAULT_WEBHOOK_RATE_WINDOW_MS = 60_000;
 export const DEFAULT_CORS_ORIGIN = 'http://localhost:3001';
+export const DEFAULT_METRICS_PORT = 9464;
+export const DEFAULT_METRICS_HOST = '127.0.0.1';
 export const MIN_JWT_SECRET_LENGTH = 32;
 
 /**
@@ -90,6 +94,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     .split(',')
     .map((o) => o.trim())
     .filter((o) => o.length > 0);
+  const metricsRaw = env.METRICS_PORT?.trim() ?? '';
+  const metricsPort = metricsRaw === '' ? DEFAULT_METRICS_PORT : Number(metricsRaw);
+  if (!/^\d+$/.test(metricsRaw || '0') || metricsPort > 65535) {
+    throw new ConfigError('METRICS_PORT', 'must be an integer between 0 and 65535');
+  }
+  const metricsHost = env.METRICS_HOST?.trim() || DEFAULT_METRICS_HOST;
   return {
     port,
     databaseUrl,
@@ -101,5 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     webhookRateLimit,
     webhookRateWindowMs,
     corsOrigins,
+    metricsPort,
+    metricsHost,
   };
 }

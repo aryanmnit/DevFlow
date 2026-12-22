@@ -1,3 +1,5 @@
+// Must stay the first import: tracing patches pg, ioredis and http as they load.
+import { tracing } from './instrument';
 import * as fs from 'fs';
 import { DetectorClient } from '@devflow/detector';
 import { Queue, Worker } from 'bullmq';
@@ -16,6 +18,7 @@ import { DetectionScheduler } from './detection/scheduler';
 import { createJobHandler, type EventJobData } from './job-handler';
 import { createProvider, IncidentCopilot, loadLlmConfig, PgCopilotStore, type LlmConfig } from './llm';
 import { Logger } from './logger';
+import { createMetricsServer, WorkerMetrics } from './metrics';
 import { EventProcessor } from './processor';
 import { reconcileFailedJobs, type DeadLetterSink } from './reconciler';
 import {
@@ -59,6 +62,7 @@ export function createFailedHandler(
   writer: DeadLetterSink,
   logger: Logger,
   now: () => number = Date.now,
+  onDeadLettered: () => void = () => undefined,
 ): (job: FailedEventJob | undefined, err: Error) => Promise<void> {
   return async (job, err) => {
     if (!job || job.id === undefined) return;
@@ -71,6 +75,7 @@ export function createFailedHandler(
         attempts: job.attemptsMade,
         failedAt: new Date(job.finishedOn ?? now()),
       });
+      onDeadLettered();
       logger.warn('job dead-lettered', { jobId: job.id, attempts: job.attemptsMade });
     } catch (handlerErr) {
       logger.error('dead letter write failed', { jobId: job.id, error: errorName(handlerErr) });
@@ -131,9 +136,13 @@ export async function main(): Promise<void> {
     throw err;
   }
 
+  const metrics = new WorkerMetrics();
   const connection = new Redis(config.redisUrl, { maxRetriesPerRequest: null });
   // Connection errors are retried by ioredis; log the name only (no URL).
-  connection.on('error', (err: unknown) => logger.error('redis error', { error: errorName(err) }));
+  connection.on('error', (err: unknown) => {
+    metrics.errors.inc({ kind: 'redis' });
+    logger.error('redis error', { error: errorName(err) });
+  });
 
   // A positive WORKER_DB_TIMEOUT_MS makes an unresponsive database fail the
   // Attempt (Retryable_Error) instead of hanging; 0 keeps pg's no-timeout default.
@@ -143,10 +152,17 @@ export async function main(): Promise<void> {
       ? { connectionTimeoutMillis: config.dbTimeoutMs, query_timeout: config.dbTimeoutMs }
       : {}),
   });
-  pool.on('error', (err) => logger.error('postgres pool error', { error: errorName(err) }));
+  pool.on('error', (err) => {
+    metrics.errors.inc({ kind: 'postgres' });
+    logger.error('postgres pool error', { error: errorName(err) });
+  });
 
   const queue = new Queue<EventJobData>(EVENTS_QUEUE, { connection });
-  queue.on('error', (err) => logger.error('queue error', { error: errorName(err) }));
+  queue.on('error', (err) => {
+    metrics.errors.inc({ kind: 'queue' });
+    logger.error('queue error', { error: errorName(err) });
+  });
+  metrics.watchQueue({ name: EVENTS_QUEUE, getJobCounts: (...s) => queue.getJobCounts(...s) });
 
   const processor = new EventProcessor(
     new PgEventRepository(pool),
@@ -164,9 +180,15 @@ export async function main(): Promise<void> {
     maxStalledCount: 5,
   });
 
-  const onFailed = createFailedHandler(writer, logger);
-  worker.on('failed', (job, err) => void onFailed(job, err));
-  worker.on('error', (err) => logger.error('worker error', { error: errorName(err) }));
+  const onFailed = createFailedHandler(writer, logger, Date.now, () => metrics.deadLetters.inc());
+  worker.on('failed', (job, err) => {
+    metrics.observe(EVENTS_QUEUE, 'failed', job, job?.attemptsMade);
+    void onFailed(job, err);
+  });
+  worker.on('error', (err) => {
+    metrics.errors.inc({ kind: 'worker' });
+    logger.error('worker error', { error: errorName(err) });
+  });
 
   // Dashboard live updates over Redis pub/sub. A dedicated connection, since
   // the BullMQ one may block.
@@ -175,6 +197,7 @@ export async function main(): Promise<void> {
   const notifier = new RedisUpdateNotifier(publisher, pool, logger);
   // The job id is the delivery id (Req 2.4).
   worker.on('completed', (job) => {
+    metrics.observe(EVENTS_QUEUE, 'completed', job, job.attemptsMade);
     if (job.id !== undefined) notifier.notifyEvent(job.id);
   });
   const copilot = new IncidentCopilot({ store: new PgCopilotStore(pool), provider: createProvider(llm), logger });
@@ -185,7 +208,29 @@ export async function main(): Promise<void> {
     createCopilotJobHandler(copilot, notifier),
     { connection, concurrency: 1 },
   );
-  copilotWorker.on('error', (err) => logger.error('copilot worker error', { error: errorName(err) }));
+  copilotWorker.on('error', (err) => {
+    metrics.errors.inc({ kind: 'copilot_worker' });
+    logger.error('copilot worker error', { error: errorName(err) });
+  });
+  copilotWorker.on('completed', (job) => metrics.observe(COPILOT_QUEUE, 'completed', job, job.attemptsMade));
+  copilotWorker.on('failed', (job) => metrics.observe(COPILOT_QUEUE, 'failed', job, job?.attemptsMade));
+  const copilotQueue = new Queue<CopilotJobData>(COPILOT_QUEUE, { connection });
+  copilotQueue.on('error', (err) => {
+    metrics.errors.inc({ kind: 'queue' });
+    logger.error('queue error', { error: errorName(err) });
+  });
+  metrics.watchQueue({ name: COPILOT_QUEUE, getJobCounts: (...s) => copilotQueue.getJobCounts(...s) });
+
+  // Prometheus scrape endpoint on its own port; METRICS_PORT=0 disables it.
+  let metricsServer: ReturnType<typeof createMetricsServer> | null = null;
+  if (config.metricsPort > 0) {
+    const server = createMetricsServer(metrics.registry);
+    server.on('error', (err) => logger.error('metrics server error', { error: errorName(err) }));
+    server.listen(config.metricsPort, config.metricsHost, () =>
+      logger.info('metrics listening', { host: config.metricsHost, port: config.metricsPort }),
+    );
+    metricsServer = server;
+  }
 
   // Anomaly detection scheduler; DETECTOR_SCAN_INTERVAL_MS=0 disables it.
   let detector: DetectorClient | null = null;
@@ -230,6 +275,10 @@ export async function main(): Promise<void> {
         await worker.close(); // waits for active jobs
         await copilotWorker.close();
         await queue.close();
+        await copilotQueue.close();
+        const ms = metricsServer;
+        if (ms) await new Promise<void>((resolve) => ms.close(() => resolve()));
+        await tracing?.shutdown().catch(() => undefined);
         if (heartbeat) clearInterval(heartbeat);
         await publisher.quit().catch(() => publisher.disconnect());
         await connection.quit();

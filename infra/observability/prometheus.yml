@@ -1,0 +1,13 @@
+# Scrapes the DevFlow API and worker on the compose network.
+# The metrics ports are not published to the host.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: devflow-api
+    static_configs:
+      - targets: ["api:9464"]
+  - job_name: devflow-worker
+    static_configs:
+      - targets: ["worker:9465"]

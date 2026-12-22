@@ -63,6 +63,8 @@ describe('loadWorkerConfig', () => {
       lockDurationMs: 30000,
       postWriteDelayMs: 0,
       dbTimeoutMs: 0,
+      metricsPort: 9465,
+      metricsHost: '127.0.0.1',
     };
     expect(loadWorkerConfig(validEnv())).toEqual(expected);
     expect(
@@ -94,7 +96,16 @@ describe('loadWorkerConfig', () => {
       lockDurationMs: 2000,
       postWriteDelayMs: 3000,
       dbTimeoutMs: 1500,
+      metricsPort: 9465,
+      metricsHost: '127.0.0.1',
     });
+  });
+
+  it('reads METRICS_PORT (0 disables) and rejects out-of-range values', () => {
+    const base = { DATABASE_URL: DB_URL, REDIS_URL };
+    expect(loadWorkerConfig({ ...base, METRICS_PORT: '0' }).metricsPort).toBe(0);
+    expect(loadWorkerConfig({ ...base, METRICS_PORT: '9100', METRICS_HOST: '0.0.0.0' })).toMatchObject({ metricsPort: 9100, metricsHost: '0.0.0.0' });
+    for (const v of ['-1', 'x', '70000']) expect(() => loadWorkerConfig({ ...base, METRICS_PORT: v })).toThrow('METRICS_PORT');
   });
 
   it('accepts WORKER_POST_WRITE_DELAY_MS=0', () => {

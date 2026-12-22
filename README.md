@@ -142,17 +142,19 @@ not production traffic. Full tables: [docs/benchmarks.md](docs/benchmarks.md).
 | 1337 | 90.5% (19/21) | 100.0% (21/21) | 3/5 | 0/1 |
 
 **AI copilot** (model `openai/gpt-oss-120b` via the Groq gateway, `api.groq.com`,
-simulated data, run 2026-12-21 on the corrected labels):
+simulated data, run 2026-12-21 and 2026-12-22 on the corrected labels):
 
 | Seed | Engine Top-1 | AI Top-1 | Agreement | Invalid citations | Unverified | Schema-invalid | No-cause: null or low |
 |---|---:|---:|---:|---:|---:|---:|---|
 | 42 | 95.2% (20/21) | 90.5% (19/21) | 100.0% (22/22) | 0.7% (1/135) | 1 | 0 | yes |
 | 7 | 90.5% (19/21) | 81.0% (17/21) | 100.0% (21/21) | 0.7% (1/146) | 1 | 1 | yes |
+| 1337 | 90.5% (19/21) | 81.0% (17/21) | 100.0% (19/19) | 0.8% (1/124) | 1 | 3 | no |
 
-On both seeds the AI agreed with the engine on every stored summary. It did not
-improve on the engine's Top-1. Seed 1337 has no real-model result yet because the
-run hit the gateway's rate limit. Mock-provider rows in benchmarks.md check the
-pipeline only and are not AI accuracy.
+On all three seeds the AI agreed with the engine on every stored summary. It did
+not improve on the engine's Top-1; the gap comes from schema-invalid and
+unverified responses, which count as wrong. On seed 1337 the no-cause case got a
+schema-invalid response, so it is scored "no". Mock-provider rows in
+benchmarks.md check the pipeline only and are not AI accuracy.
 
 **Detector throughput** (AMD Ryzen 5 7520U, Node 22, 105,600 points, median of 5 runs):
 495,292 points/s in process; 198,877 points/s over gRPC including the database read.

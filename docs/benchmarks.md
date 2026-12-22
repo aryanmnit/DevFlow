@@ -298,7 +298,7 @@ Produced by `eval/ai/evaluate.ts`. Raw numbers and per-case results: `eval/ai/re
 Rows labeled "mock (pipeline check)" use the mock provider and are not AI accuracy.
 
 Real-model runs:
-- `openai/gpt-oss-120b via api.groq.com`: seeds 7, 42.
+- `openai/gpt-oss-120b via api.groq.com`: seeds 7, 42, 1337.
 
 - Cases: the primary incident of each scenario, matched as in the correlation evaluation
   (service, metric, onset within 5 min). One copilot call per incident, sequentially.
@@ -320,9 +320,10 @@ Real-model runs:
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | 42 | 2026-12-21 | mock (pipeline check) | mock | 95.2% (20/21) | 95.2% (20/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
 | 7 | 2026-12-21 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
-| 1337 | 2026-12-21 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
+| 1337 | 2026-12-22 | mock (pipeline check) | mock | 90.5% (19/21) | 90.5% (19/21) | 100.0% (22/22) | 0.0% (0/66) | 0 | 0 | 0 | 0 | no |
 | 42 | 2026-12-21 | api.groq.com | openai/gpt-oss-120b | 95.2% (20/21) | 90.5% (19/21) | 100.0% (22/22) | 0.7% (1/135) | 1 | 0 | 0 | 0 | yes |
 | 7 | 2026-12-21 | api.groq.com | openai/gpt-oss-120b | 90.5% (19/21) | 81.0% (17/21) | 100.0% (21/21) | 0.7% (1/146) | 1 | 1 | 0 | 0 | yes |
+| 1337 | 2026-12-22 | api.groq.com | openai/gpt-oss-120b | 90.5% (19/21) | 81.0% (17/21) | 100.0% (19/19) | 0.8% (1/124) | 1 | 3 | 0 | 0 | no |
 
 Caveat: synthetic data from the same simulator as the correlation evaluation.
 <!-- ai-evaluation:end -->

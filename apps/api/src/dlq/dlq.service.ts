@@ -31,10 +31,11 @@ export class DlqService {
     private readonly clock: Clock,
   ) {}
 
-  async replay(id: string): Promise<ReplayResult> {
+  /** epos: the caller's repository allow-list (null = every repository). */
+  async replay(id: string, repos: string[] | null): Promise<ReplayResult> {
     let claim: ClaimResult;
     try {
-      claim = await this.store.claim(id, this.clock.now());
+      claim = await this.store.claim(id, this.clock.now(), repos);
     } catch (err) {
       if (isConnectionError(err)) {
         throw new ServiceUnavailableException('Database unavailable');

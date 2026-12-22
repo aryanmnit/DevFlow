@@ -1,8 +1,10 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
-import { CLOSE_TOKEN_EXPIRED, JWT_PROTOCOL, StreamServer } from '../src/stream/stream-server';
+import { Authenticator } from '../src/auth/authenticator';
+import { CLOSE_TOKEN_EXPIRED, CLOSE_UNAUTHORIZED, JWT_PROTOCOL, StreamServer } from '../src/stream/stream-server';
 import { parseUpdate, type Update } from '../src/stream/updates';
+import { FakeAccessStore } from './fakes/fake-access-store';
 import { FakeUpdateSource } from './fakes/fake-update-source';
 import { JWT_SECRET, token } from './support/test-app';
 
@@ -58,13 +60,17 @@ describe('WebSocket /stream', () => {
   let server: http.Server;
   let stream: StreamServer;
   let source: FakeUpdateSource;
+  let access: FakeAccessStore;
   let url: string;
   const sockets: WebSocket[] = [];
 
   beforeAll(async () => {
     server = http.createServer((_req, res) => res.writeHead(404).end());
     source = new FakeUpdateSource();
-    stream = new StreamServer(source, { jwtSecret: JWT_SECRET, origins: [ORIGIN], heartbeatMs: 60_000 });
+    access = new FakeAccessStore();
+    const authenticator = new Authenticator(access, { jwtSecret: JWT_SECRET, devTokens: true });
+    // accessRefreshMs is long: the tests call refreshAll() directly.
+    stream = new StreamServer(source, { authenticator, origins: [ORIGIN], heartbeatMs: 60_000, accessRefreshMs: 3_600_000 });
     stream.attach(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/stream`;
@@ -72,6 +78,8 @@ describe('WebSocket /stream', () => {
 
   afterEach(() => {
     for (const ws of sockets.splice(0)) ws.terminate();
+    access.users.clear();
+    access.failWith = null;
   });
 
   afterAll(async () => {
@@ -111,6 +119,54 @@ describe('WebSocket /stream', () => {
     });
   });
 
+  describe('login sessions (memberships from the database)', () => {
+    it('refuses the upgrade for a deleted user (401) and answers 503 when the database is down', async () => {
+      expect(await upgradeStatus(url, [JWT_PROTOCOL, token({ uid: '9' })])).toBe(401);
+      access.failWith = Object.assign(new Error('down'), { code: 'ECONNREFUSED' });
+      expect(await upgradeStatus(url, [JWT_PROTOCOL, token({ uid: '9' })])).toBe(503);
+    });
+
+    it('checks memberships on every subscribe message, ignoring repos claims', async () => {
+      access.setUser('9', 'viewer', ['1']);
+      const c = await connect(url, token({ uid: '9' }));
+      sockets.push(c.ws);
+      await c.next(); // ready
+      c.ws.send(JSON.stringify({ type: 'subscribe', repos: ['1', '2'] }));
+      expect(await c.next()).toEqual({ type: 'error', code: 'forbidden', repos: ['2'] });
+      expect(await c.next()).toEqual({ type: 'subscribed', repos: ['1'] });
+      // Membership granted later: the next subscribe sees it.
+      access.setUser('9', 'viewer', ['1', '2']);
+      c.ws.send(JSON.stringify({ type: 'subscribe', repos: ['2'] }));
+      expect(await c.next()).toEqual({ type: 'subscribed', repos: ['1', '2'] });
+    });
+
+    it('drops a revoked repository from an open connection', async () => {
+      access.setUser('9', 'viewer', ['1', '2']);
+      const c = await connect(url, token({ uid: '9' }));
+      sockets.push(c.ws);
+      await c.next();
+      c.ws.send(JSON.stringify({ type: 'subscribe', repos: ['1', '2'] }));
+      expect(await c.next()).toEqual({ type: 'subscribed', repos: ['1', '2'] });
+      access.setUser('9', 'viewer', ['2']);
+      await stream.refreshAll();
+      expect(await c.next()).toEqual({ type: 'error', code: 'forbidden', repos: ['1'] });
+      expect(await c.next()).toEqual({ type: 'subscribed', repos: ['2'] });
+      source.push(update('1', '5'));
+      source.push(update('2', '6'));
+      expect(await c.next()).toMatchObject({ type: 'update', update: { repoId: '2', incidentId: '6' } });
+    });
+
+    it('closes the connection when the user is deleted', async () => {
+      access.setUser('9', 'viewer', ['1']);
+      const c = await connect(url, token({ uid: '9' }));
+      sockets.push(c.ws);
+      await c.next();
+      const closed = new Promise<number>((resolve) => c.ws.once('close', (n) => resolve(n)));
+      access.users.delete('9');
+      await stream.refreshAll();
+      expect(await closed).toBe(CLOSE_UNAUTHORIZED);
+    });
+  });
   describe('per-repository subscriptions', () => {
     it('delivers updates only for subscribed repositories', async () => {
       const c = await connect(url, token());

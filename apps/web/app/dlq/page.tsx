@@ -3,14 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, Empty, ErrorText, Loading } from '@/components/ui';
 import { api } from '@/lib/api';
-import { decodeToken, getToken } from '@/lib/auth';
+import { useMe } from '@/lib/me';
 import { fmtTime } from '@/lib/format';
 import type { DeadLetter } from '@/lib/types';
 
 export default function DlqPage() {
   const client = useQueryClient();
-  const token = getToken();
-  const isAdmin = token ? decodeToken(token)?.role === 'admin' : false;
+  const isAdmin = useMe().data?.role === 'admin';
   const letters = useQuery({ queryKey: ['dlq'], queryFn: () => api<DeadLetter[]>('/dlq') });
   const replay = useMutation({
     mutationFn: (id: string) => api<{ status: string }>(`/dlq/${encodeURIComponent(id)}/replay`, { method: 'POST' }),

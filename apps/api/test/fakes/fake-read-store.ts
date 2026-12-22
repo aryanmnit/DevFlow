@@ -81,7 +81,8 @@ export class FakeReadStore extends ReadStore {
     return [];
   }
 
-  async latestMetricTime(): Promise<Date | null> {
+  async latestMetricTime(_service: string | null, repos: Repos): Promise<Date | null> {
+    this.calls.push({ method: 'latestMetricTime', repos });
     return null;
   }
 

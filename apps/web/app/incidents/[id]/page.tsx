@@ -8,7 +8,7 @@ import { SignalLegend, SuspectList } from '@/components/suspects';
 import { SummaryCard } from '@/components/summary';
 import { Badge, Card, Empty, ErrorText, Loading, StatusBadge } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { decodeToken, getToken } from '@/lib/auth';
+import { useMe } from '@/lib/me';
 import { fmtMetric, fmtNum, fmtTime, METRIC_LABEL, relative, shortSha } from '@/lib/format';
 import type { Deployment, IncidentDetail, MetricsResponse } from '@/lib/types';
 
@@ -70,8 +70,7 @@ function EngineAnswer({ incident }: { incident: IncidentDetail }) {
 
 export default function IncidentPage() {
   const { id } = useParams<{ id: string }>();
-  const token = getToken();
-  const isAdmin = token ? decodeToken(token)?.role === 'admin' : false;
+  const isAdmin = useMe().data?.role === 'admin';
   const incident = useQuery({ queryKey: ['incident', id], queryFn: () => api<IncidentDetail>(`/incidents/${encodeURIComponent(id)}`) });
   const inc = incident.data;
   const onsetMs = inc ? Date.parse(inc.anomaly?.onsetAt ?? inc.openedAt) : null;

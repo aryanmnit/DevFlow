@@ -6,6 +6,9 @@ import { ApiMetrics } from './telemetry/metrics';
 import { rateLimit } from './webhooks/rate-limit';
 
 export const WEBHOOK_PATH = '/webhooks/github';
+export const AUTH_PATH = '/auth/github';
+/** Login attempts per client IP per minute (each callback makes GitHub API calls). */
+export const AUTH_RATE_LIMIT = 30;
 
 /**
  * Installs body parsers. The app must be created with `{ bodyParser: false }`.
@@ -23,6 +26,7 @@ export function configureApp(app: INestApplication): void {
     WEBHOOK_PATH,
     rateLimit({ limit: config.webhookRateLimit, windowMs: config.webhookRateWindowMs }),
   );
+  app.use(AUTH_PATH, rateLimit({ limit: AUTH_RATE_LIMIT, windowMs: 60_000 }));
   const json = express.json({ limit: '1mb' });
   const jsonExceptWebhook: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
     if (isWebhookPath(req.path)) {

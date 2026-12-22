@@ -4,7 +4,9 @@
 //   node --env-file=.env scripts/mint-dev-jwt.mjs [--role admin|viewer] [--sub NAME] [--ttl 8h] [--repos 1,2]
 //
 // Prints only the token. Never prints the secret. For local use only: real
-// deployments should issue tokens through GitHub OAuth (not implemented yet).
+// users sign in with GitHub (GET /auth/github/login). These tokens carry no uid,
+// so the API uses their role and repos claims as they are, and refuses them when
+// AUTH_DEV_TOKENS=false.
 import { createHmac } from 'node:crypto';
 
 function arg(name, fallback) {

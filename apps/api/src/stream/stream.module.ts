@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { Server } from 'http';
+import { Authenticator } from '../auth/authenticator';
 import { APP_CONFIG, ConfigModule } from '../config/config.module';
 import type { AppConfig } from '../config/env';
 import { ApiMetrics } from '../telemetry/metrics';
@@ -23,9 +24,10 @@ export class StreamGateway implements OnApplicationBootstrap, OnApplicationShutd
   constructor(
     private readonly adapter: HttpAdapterHost,
     private readonly source: UpdateSource,
+    authenticator: Authenticator,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
-    this.server = new StreamServer(source, { jwtSecret: config.jwtSecret, origins: config.corsOrigins });
+    this.server = new StreamServer(source, { authenticator, origins: config.corsOrigins });
   }
 
   onApplicationBootstrap(): void {

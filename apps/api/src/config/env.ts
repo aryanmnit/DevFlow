@@ -3,7 +3,6 @@ export interface AppConfig {
   databaseUrl: string;
   webhookSecret: string;
   redisUrl: string; // REDIS_URL, required
-  dlqAdminToken: string; // DLQ_ADMIN_TOKEN, required
   queueBackoffDelayMs: number; // QUEUE_BACKOFF_DELAY_MS, positive integer, default 1000
   jwtSecret: string; // JWT_SECRET, required, at least 32 characters (HS256)
   webhookRateLimit: number; // WEBHOOK_RATE_LIMIT, requests per window per client IP, default 300
@@ -11,6 +10,18 @@ export interface AppConfig {
   corsOrigins: string[]; // CORS_ORIGIN, comma-separated, default http://localhost:3001
   metricsPort: number; // METRICS_PORT, Prometheus listener, default 9464, 0 disables
   metricsHost: string; // METRICS_HOST, default 127.0.0.1
+  devTokens: boolean; // AUTH_DEV_TOKENS, accept mint-dev-jwt tokens (no uid claim), default true
+  dashboardUrl: string; // DASHBOARD_URL, where the OAuth callback sends the browser, default first CORS origin
+  /** GitHub OAuth login; null when GITHUB_OAUTH_CLIENT_ID and _SECRET are both unset. */
+  githubOAuth: GitHubOAuthConfig | null;
+}
+
+export interface GitHubOAuthConfig {
+  clientId: string; // GITHUB_OAUTH_CLIENT_ID
+  clientSecret: string; // GITHUB_OAUTH_CLIENT_SECRET
+  callbackUrl: string; // GITHUB_OAUTH_CALLBACK_URL, default http://localhost:<PORT>/auth/github/callback
+  scopes: string; // GITHUB_OAUTH_SCOPES, default read:user (public repositories only; add repo for private ones)
+  adminIds: ReadonlySet<number>; // GITHUB_ADMIN_IDS, comma-separated numeric GitHub user ids
 }
 
 export const DEFAULT_PORT = 3000;
@@ -73,7 +84,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const webhookSecret = requireNonEmpty(env, 'GITHUB_WEBHOOK_SECRET');
   const databaseUrl = requireNonEmpty(env, 'DATABASE_URL');
   const redisUrl = requireNonEmpty(env, 'REDIS_URL');
-  const dlqAdminToken = requireNonEmpty(env, 'DLQ_ADMIN_TOKEN');
   const port = parsePort(env.PORT);
   const queueBackoffDelayMs = parsePositiveInt(
     env,
@@ -100,12 +110,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     throw new ConfigError('METRICS_PORT', 'must be an integer between 0 and 65535');
   }
   const metricsHost = env.METRICS_HOST?.trim() || DEFAULT_METRICS_HOST;
+  const devTokens = parseBoolean(env, 'AUTH_DEV_TOKENS', true);
+  const dashboardUrl = parseHttpUrl(env, 'DASHBOARD_URL', corsOrigins[0] ?? DEFAULT_CORS_ORIGIN);
+  const githubOAuth = loadGitHubOAuth(env, port);
   return {
     port,
     databaseUrl,
     webhookSecret,
     redisUrl,
-    dlqAdminToken,
     queueBackoffDelayMs,
     jwtSecret,
     webhookRateLimit,
@@ -113,5 +125,52 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     corsOrigins,
     metricsPort,
     metricsHost,
+    devTokens,
+    dashboardUrl,
+    githubOAuth,
   };
+}
+
+function parseBoolean(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean {
+  const raw = env[name]?.trim().toLowerCase();
+  if (raw === undefined || raw === '') return fallback;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  throw new ConfigError(name, 'must be true or false');
+}
+
+/** An absolute http(s) URL without a trailing slash. */
+function parseHttpUrl(env: NodeJS.ProcessEnv, name: string, fallback: string): string {
+  const raw = env[name]?.trim() || fallback;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError(name, 'must be an absolute http or https URL');
+  }
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
+    throw new ConfigError(name, 'must be an absolute http or https URL');
+  }
+  return raw.replace(/\/+$/, '');
+}
+
+const GITHUB_SCOPES = /^[a-z:_]+( [a-z:_]+)*$/;
+
+function loadGitHubOAuth(env: NodeJS.ProcessEnv, port: number): GitHubOAuthConfig | null {
+  const clientId = env.GITHUB_OAUTH_CLIENT_ID?.trim() ?? '';
+  const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET?.trim() ?? '';
+  if (clientId === '' && clientSecret === '') return null;
+  if (clientId === '') throw new ConfigError('GITHUB_OAUTH_CLIENT_ID', 'is missing or empty');
+  if (clientSecret === '') throw new ConfigError('GITHUB_OAUTH_CLIENT_SECRET', 'is missing or empty');
+  const callbackUrl = parseHttpUrl(env, 'GITHUB_OAUTH_CALLBACK_URL', `http://localhost:${port}/auth/github/callback`);
+  const scopes = (env.GITHUB_OAUTH_SCOPES?.trim() || 'read:user').replace(/[\s,]+/g, ' ');
+  if (!GITHUB_SCOPES.test(scopes)) throw new ConfigError('GITHUB_OAUTH_SCOPES', 'must be space-separated GitHub scopes');
+  const adminIds = new Set<number>();
+  for (const part of (env.GITHUB_ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    if (!/^[1-9][0-9]{0,15}$/.test(part)) {
+      throw new ConfigError('GITHUB_ADMIN_IDS', 'must be comma-separated numeric GitHub user ids');
+    }
+    adminIds.add(Number(part));
+  }
+  return { clientId, clientSecret, callbackUrl, scopes, adminIds };
 }

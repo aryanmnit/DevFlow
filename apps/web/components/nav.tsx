@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { clearToken, decodeToken, getToken } from '@/lib/auth';
+import { clearToken } from '@/lib/auth';
+import { useMe } from '@/lib/me';
 import { useLive } from '@/lib/live';
 
 const LINKS = [
@@ -21,8 +22,7 @@ const STATUS_STYLE = {
 export function Nav() {
   const pathname = usePathname();
   const { status } = useLive();
-  const token = getToken();
-  const info = token ? decodeToken(token) : null;
+  const info = useMe().data;
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">

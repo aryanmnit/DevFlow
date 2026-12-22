@@ -1,7 +1,8 @@
 import type { IncomingMessage, Server } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { type AuthUser, bearerToken, canAccessRepo, verifyJwt } from '../auth/jwt';
+import type { Authenticator } from '../auth/authenticator';
+import { AuthError, type AuthUser, bearerToken, canAccessRepo } from '../auth/jwt';
 import type { Update, UpdateSource } from './updates';
 
 export const STREAM_PATH = '/stream';
@@ -9,13 +10,17 @@ export const STREAM_PATH = '/stream';
 export const JWT_PROTOCOL = 'devflow.jwt';
 /** Close code sent when the token expires on an open connection. */
 export const CLOSE_TOKEN_EXPIRED = 4001;
+/** Close code sent when the user was deleted or dev tokens were disabled. */
+export const CLOSE_UNAUTHORIZED = 4003;
 
 const ID = /^[1-9][0-9]{0,18}$/;
 const MAX_REPOS_PER_MESSAGE = 100;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export interface StreamServerOptions {
-  jwtSecret: string;
+  authenticator: Pick<Authenticator, 'authenticate' | 'refresh'>;
+  /** How often open connections re-read their memberships (default 60 s). */
+  accessRefreshMs?: number;
   /** Allowed Origin values for browser clients; requests without Origin (non-browser) are allowed. */
   origins: string[];
   heartbeatMs?: number;
@@ -63,7 +68,7 @@ export function tokenFromRequest(req: IncomingMessage): string | null {
   return i >= 0 && parts[i + 1] ? parts[i + 1]! : null;
 }
 
-function reject(socket: Duplex, status: 401 | 403 | 404, text: string): void {
+function reject(socket: Duplex, status: 401 | 403 | 404 | 503, text: string): void {
   socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   socket.destroy();
 }
@@ -72,13 +77,16 @@ function reject(socket: Duplex, status: 401 | 403 | 404, text: string): void {
  * WebSocket endpoint at /stream. The JWT is checked during the HTTP upgrade
  * (401 before any WebSocket is opened). Clients then send
  * {"type":"subscribe","repos":["1"]} and receive worker updates for those
- * repositories only. Repositories outside the token's `repos` claim are refused.
+ * repositories only. Membership is re-checked on every subscribe message (for
+ * GitHub login sessions, against the memberships table) and every
+ * accessRefreshMs on open connections, which drops revoked repositories.
  */
 export class StreamServer {
   private readonly wss: WebSocketServer;
   private readonly clients = new Map<WebSocket, Client>();
   private unsubscribe: (() => void) | null = null;
   private heartbeat: NodeJS.Timeout | null = null;
+  private accessTimer: NodeJS.Timeout | null = null;
   private server: Server | null = null;
   private readonly now: () => number;
 
@@ -106,15 +114,17 @@ export class StreamServer {
       return;
     }
     const token = tokenFromRequest(req);
-    let user: AuthUser;
-    try {
-      if (!token) throw new Error('missing');
-      user = verifyJwt(token, this.opts.jwtSecret, this.now());
-    } catch {
+    if (!token) {
       reject(socket, 401, 'Unauthorized');
       return;
     }
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, user));
+    this.opts.authenticator.authenticate(token, this.now()).then(
+      (user) => {
+        if (socket.destroyed) return;
+        this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, user));
+      },
+      (err: unknown) => reject(socket, err instanceof AuthError ? 401 : 503, err instanceof AuthError ? 'Unauthorized' : 'Service Unavailable'),
+    );
   };
 
   attach(server: Server): void {
@@ -122,6 +132,8 @@ export class StreamServer {
     server.on('upgrade', this.onUpgrade);
     this.heartbeat = setInterval(() => this.ping(), this.opts.heartbeatMs ?? 30_000);
     this.heartbeat.unref();
+    this.accessTimer = setInterval(() => void this.refreshAll(), this.opts.accessRefreshMs ?? 60_000);
+    this.accessTimer.unref();
   }
 
   /** Number of open connections (for tests). */
@@ -132,6 +144,7 @@ export class StreamServer {
   async close(): Promise<void> {
     this.server?.off('upgrade', this.onUpgrade);
     if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.accessTimer) clearInterval(this.accessTimer);
     this.unsubscribe?.();
     this.unsubscribe = null;
     for (const [ws, c] of this.clients) {
@@ -179,12 +192,52 @@ export class StreamServer {
     }
     if (msg.type === 'unsubscribe') {
       for (const r of msg.repos) client.repos.delete(r);
-    } else {
-      const forbidden = msg.repos.filter((r) => !canAccessRepo(client.user, r));
-      for (const r of msg.repos) if (canAccessRepo(client.user, r)) client.repos.add(r);
-      if (forbidden.length > 0) ws.send(JSON.stringify({ type: 'error', code: 'forbidden', repos: forbidden }));
+      ws.send(JSON.stringify({ type: 'subscribed', repos: [...client.repos].sort() }));
+      return;
     }
+    // Re-read the caller's memberships before granting a subscription.
+    void this.opts.authenticator.refresh(client.user).then(
+      (user) => {
+        client.user = user;
+        this.subscribe(ws, client, msg.repos);
+      },
+      (err: unknown) => this.onAccessError(ws, err),
+    );
+  }
+
+  private subscribe(ws: WebSocket, client: Client, repos: string[]): void {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const forbidden = repos.filter((r) => !canAccessRepo(client.user, r));
+    for (const r of repos) if (canAccessRepo(client.user, r)) client.repos.add(r);
+    if (forbidden.length > 0) ws.send(JSON.stringify({ type: 'error', code: 'forbidden', repos: forbidden }));
     ws.send(JSON.stringify({ type: 'subscribed', repos: [...client.repos].sort() }));
+  }
+
+  /** An invalid token or deleted user closes the connection; a database error is reported and retried later. */
+  private onAccessError(ws: WebSocket, err: unknown): void {
+    if (err instanceof AuthError) ws.close(CLOSE_UNAUTHORIZED, 'unauthorized');
+    else if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'error', code: 'unavailable' }));
+  }
+
+  /** Re-reads every connection's rights and drops repositories it may no longer read. Exposed for tests. */
+  async refreshAll(): Promise<void> {
+    await Promise.all(
+      [...this.clients].map(async ([ws, client]) => {
+        try {
+          client.user = await this.opts.authenticator.refresh(client.user);
+        } catch (err) {
+          this.onAccessError(ws, err);
+          return;
+        }
+        const revoked = [...client.repos].filter((r) => !canAccessRepo(client.user, r));
+        if (revoked.length === 0) return;
+        for (const r of revoked) client.repos.delete(r);
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'error', code: 'forbidden', repos: revoked }));
+          ws.send(JSON.stringify({ type: 'subscribed', repos: [...client.repos].sort() }));
+        }
+      }),
+    );
   }
 
   private ping(): void {

@@ -7,6 +7,8 @@ export interface DeadLetterRow {
   /** Delivery ID of the referenced event; ignored when `eventId` is null. */
   deliveryId: string;
   replayedAt: Date | null;
+  /** Repository of the event; null when unknown. */
+  repoId?: string | null;
 }
 
 /**
@@ -27,9 +29,10 @@ export class InMemoryDeadLetterStore extends DeadLetterStore {
     return row ? { ...row } : undefined;
   }
 
-  async claim(id: string, now: Date): Promise<ClaimResult> {
+  async claim(id: string, now: Date, repos: string[] | null = null): Promise<ClaimResult> {
     const row = this.rows.get(id);
     if (!row) return { status: 'not_found' };
+    if (repos !== null && (row.repoId == null || !repos.includes(row.repoId))) return { status: 'not_found' };
     if (row.replayedAt !== null) return { status: 'already_replayed' };
     if (row.eventId === null) return { status: 'no_event' };
     row.replayedAt = now;

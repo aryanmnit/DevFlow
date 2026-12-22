@@ -19,6 +19,14 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { Client, Pool } from 'pg';
 
+/** An HS256 dev JWT (same claims as scripts/mint-dev-jwt.mjs), valid for one hour. */
+export function signDevJwt(secret: string, role: 'admin' | 'viewer'): string {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: `e2e-${role}`, role, iat: now, exp: now + 3600 })}`;
+  return `${unsigned}.${crypto.createHmac('sha256', secret).update(unsigned).digest('base64url')}`;
+}
+
 export const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 export const API_ENTRY = path.join(REPO_ROOT, 'apps', 'api', 'dist', 'main.js');
 export const WORKER_ENTRY = path.join(REPO_ROOT, 'apps', 'worker', 'dist', 'main.js');
@@ -176,8 +184,11 @@ export function newDeliveryId(): string {
 
 export class E2eHarness {
   readonly webhookSecret = crypto.randomBytes(32).toString('hex');
-  readonly adminToken = crypto.randomBytes(32).toString('hex');
   readonly jwtSecret = crypto.randomBytes(32).toString('hex');
+  /** Admin dev JWT (no repos claim), signed like scripts/mint-dev-jwt.mjs. */
+  get adminToken(): string {
+    return signDevJwt(this.jwtSecret, 'admin');
+  }
 
   private postgres?: StartedPostgreSqlContainer;
   private redis?: StartedRedisContainer;
@@ -263,8 +274,13 @@ export class E2eHarness {
       'DATABASE_URL',
       'REDIS_URL',
       'GITHUB_WEBHOOK_SECRET',
-      'DLQ_ADMIN_TOKEN',
       'JWT_SECRET',
+      'AUTH_DEV_TOKENS',
+      'GITHUB_OAUTH_CLIENT_ID',
+      'GITHUB_OAUTH_CLIENT_SECRET',
+      'METRICS_PORT',
+      'OTEL_EXPORTER_OTLP_ENDPOINT',
+      'OTEL_TRACES_EXPORTER',
       'LLM_PROVIDER',
       'LLM_API_KEY',
       'LLM_BASE_URL',
@@ -283,6 +299,8 @@ export class E2eHarness {
     env.DATABASE_URL = this.databaseUrl;
     env.REDIS_URL = this.redisUrl;
     env.NODE_ENV = 'test';
+    // Several API and worker processes start and stop; no Prometheus listeners needed.
+    env.METRICS_PORT = '0';
     // Offline copilot and no detection scheduler in these tests.
     env.LLM_PROVIDER = 'mock';
     env.DETECTOR_SCAN_INTERVAL_MS = '0';
@@ -309,7 +327,6 @@ export class E2eHarness {
     const env = this.baseEnv();
     env.PORT = String(this.apiPort);
     env.GITHUB_WEBHOOK_SECRET = this.webhookSecret;
-    env.DLQ_ADMIN_TOKEN = this.adminToken;
     env.JWT_SECRET = this.jwtSecret;
     // The replay test sends 1,000+ deliveries from one IP; the per-IP limit is tested in the API unit tests.
     env.WEBHOOK_RATE_LIMIT = '100000';
@@ -388,7 +405,7 @@ export class E2eHarness {
     return this.post('/webhooks/github', body, headers);
   }
 
-  /** Calls POST /dlq/:id/replay with the admin token. */
+  /** Calls POST /dlq/:id/replay with an admin JWT. */
   async replayDeadLetter(id: string | number, token: string = this.adminToken): Promise<WebhookResponse> {
     return this.post(`/dlq/${id}/replay`, Buffer.alloc(0), { authorization: `Bearer ${token}` });
   }

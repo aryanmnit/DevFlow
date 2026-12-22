@@ -1,5 +1,6 @@
 import type { INestApplication, LoggerService } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { APP_CONFIG } from '../src/config/config.module';
@@ -14,7 +15,11 @@ import { InMemoryDeadLetterStore } from './fakes/in-memory-dead-letter-store';
 import { InMemoryEnqueuer } from './fakes/in-memory-enqueuer';
 import { InMemoryEventStore } from './fakes/in-memory-event-store';
 
-const ADMIN_TOKEN = 'dlq-admin-token-4b8e2d91c7';
+const JWT_SECRET = 'test-jwt-secret-0123456789abcdef-0123456789';
+/** An admin dev JWT (no repos claim: every repository). */
+const ADMIN_TOKEN = jwt.sign({ sub: 'dlq-test-admin', role: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 }, JWT_SECRET, {
+  algorithm: 'HS256',
+});
 const AUTH = `Bearer ${ADMIN_TOKEN}`;
 const NOW = new Date('2024-02-01T12:00:00Z');
 
@@ -23,14 +28,16 @@ const testConfig: AppConfig = {
   databaseUrl: 'postgres://user:pass@localhost:1/unused',
   webhookSecret: 'test-webhook-secret',
   redisUrl: 'redis://localhost:1',
-  dlqAdminToken: ADMIN_TOKEN,
   queueBackoffDelayMs: 1000,
-  jwtSecret: 'test-jwt-secret-0123456789abcdef-0123456789',
+  jwtSecret: JWT_SECRET,
   webhookRateLimit: 10_000,
   webhookRateWindowMs: 60_000,
   corsOrigins: ['http://localhost:3001'],
   metricsPort: 0,
   metricsHost: '127.0.0.1',
+  devTokens: true,
+  dashboardUrl: 'http://localhost:3001',
+  githubOAuth: null,
 };
 
 class FixedClock extends Clock {

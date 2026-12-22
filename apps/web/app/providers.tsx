@@ -17,7 +17,8 @@ export function Providers({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [ready, setReady] = useState(false);
-  const isLogin = pathname === '/login';
+  // /login and /login/callback (end of the GitHub login) work without a token.
+  const isLogin = pathname === '/login' || pathname.startsWith('/login/');
 
   useEffect(() => {
     if (!isLogin && !getToken()) router.replace('/login');

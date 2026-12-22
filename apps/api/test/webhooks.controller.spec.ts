@@ -21,7 +21,6 @@ const testConfig: AppConfig = {
   databaseUrl: 'postgres://user:pass@localhost:1/unused',
   webhookSecret: SECRET,
   redisUrl: 'redis://localhost:1',
-  dlqAdminToken: 'test-admin-token',
   queueBackoffDelayMs: 1000,
   jwtSecret: 'test-jwt-secret-0123456789abcdef-0123456789',
   webhookRateLimit: 10_000,
@@ -29,6 +28,9 @@ const testConfig: AppConfig = {
   corsOrigins: ['http://localhost:3001'],
   metricsPort: 0,
   metricsHost: '127.0.0.1',
+  devTokens: true,
+  dashboardUrl: 'http://localhost:3001',
+  githubOAuth: null,
 };
 
 class FixedClock extends Clock {

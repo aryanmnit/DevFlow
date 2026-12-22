@@ -67,3 +67,18 @@ flowchart TD
 - **Compose:** Prometheus (`infra/observability/prometheus.yml`), Grafana with a provisioned
   datasource and the "DevFlow overview" dashboard (`infra/observability/grafana/`), and Jaeger.
   All three UIs bind to 127.0.0.1.
+
+## Authentication and access
+
+- `GET /auth/github/login` and `/auth/github/callback` (`apps/api/src/auth/`): GitHub OAuth
+  authorization code with PKCE (S256). `state`, the PKCE verifier and the issue time sit in an
+  HMAC-signed, HttpOnly, SameSite=Lax cookie on `/auth/github` that expires after 10 minutes.
+  The callback upserts `users`, replaces `memberships` with the known repositories the user can
+  see on GitHub, signs the JWT and redirects to `<DASHBOARD_URL>/login/callback#token=...`. Both
+  routes are rate limited to 30 requests per minute per IP.
+- `Authenticator` is shared by the HTTP guard and the `/stream` WebSocket. A JWT with a `uid`
+  claim is a login session: role and repositories come from the database on every request and
+  every `subscribe` (and every 60 s on open sockets). A JWT without `uid` is a dev token from
+  `scripts/mint-dev-jwt.mjs`, accepted only while `AUTH_DEV_TOKENS=true`.
+- Dead-letter replay checks the event's repository inside the claim `UPDATE`, so a replay
+  outside the caller's repositories changes nothing and answers 404.

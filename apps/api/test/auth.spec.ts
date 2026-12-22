@@ -4,7 +4,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { AuthError, canAccessRepo, verifyJwt } from '../src/auth/jwt';
 import { computeSignature } from '../src/webhooks/signature';
-import { createTestApp, DLQ_TOKEN, JWT_SECRET, token, type TestApp } from './support/test-app';
+import { createTestApp, JWT_SECRET, token, type TestApp } from './support/test-app';
 
 describe('verifyJwt', () => {
   it('returns the claims of a valid HS256 token', () => {
@@ -90,8 +90,8 @@ describe('JWT guard and role check', () => {
     expect(res.text).not.toContain(auth.split(' ')[1]);
   });
 
-  it('does not accept the DLQ admin token on read endpoints', async () => {
-    const res = await get('/incidents', `Bearer ${DLQ_TOKEN}`);
+  it('rejects an opaque (non-JWT) bearer token such as the retired DLQ admin token', async () => {
+    const res = await get('/incidents', `Bearer ${'a'.repeat(64)}`);
     expect(res.status).toBe(401);
   });
 
@@ -166,11 +166,11 @@ describe('JWT guard and role check', () => {
     expect(res.status).toBe(404);
   });
 
-  it('still accepts DLQ_ADMIN_TOKEN on replay', async () => {
+  it('no longer accepts a static admin token on replay', async () => {
     const res = await request(t.app.getHttpServer())
       .post('/dlq/999/replay')
-      .set('Authorization', `Bearer ${DLQ_TOKEN}`);
-    expect(res.status).toBe(404);
+      .set('Authorization', `Bearer ${'a'.repeat(64)}`);
+    expect(res.status).toBe(401);
   });
 
   it('returns 400 for invalid query parameters', async () => {

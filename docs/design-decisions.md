@@ -70,3 +70,17 @@ schema (exact keys, no extras). Every `cites` entry and a non-null
 unknown id is stored with `validated = false` and shown as unverified.
 Unparseable or schema-invalid responses are not stored. The AI evaluation
 counts invalid citations and unverified summaries separately from accuracy.
+
+## Login sessions and membership checks
+
+GitHub OAuth issues the same HS256 JWT the API already verified, so the guard,
+the WebSocket and `pnpm mint-dev-jwt` keep one token format. The JWT is a
+pointer (`uid`), not a permission list: role and memberships are read from
+Postgres on every request, so a revoked membership or a demotion applies on the
+next request instead of when an 8-hour token expires. The cost is one indexed
+query per request. Memberships are replaced from GitHub on each login, so GitHub
+stays the source of truth for who can see a repository. The token reaches the
+dashboard in a URL fragment and is kept in localStorage, as before; it is a
+bearer header, never a cookie, so there is no CSRF surface on the API. The static
+`DLQ_ADMIN_TOKEN` was removed: it could not be scoped to repositories or revoked
+per person.

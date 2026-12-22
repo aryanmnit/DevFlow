@@ -73,8 +73,34 @@ node --env-file=../.env dist/live.js    # one scenario in real time
 
 `live.js` loads a 2-hour warm-up, sends the scenario's webhooks, then inserts
 metric points as their timestamps pass, so the fault starts about two minutes
-later. Open the dashboard, paste the token, and watch the incident open, the
-suspects rank, and the AI summary appear.
+later. Open the dashboard, paste the token (under "Local development"), and
+watch the incident open, the suspects rank, and the AI summary appear.
+
+## Sign-in and access
+
+- **GitHub login.** Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`
+  (an OAuth App with callback `http://localhost:3000/auth/github/callback`) and
+  click "Sign in with GitHub". The API runs the authorization-code flow with
+  PKCE and a signed `state` cookie. On every login it upserts the `users` row and
+  replaces the user's `memberships` with the DevFlow repositories they can see on
+  GitHub, then issues the usual HS256 JWT (8 h) with a `uid` claim. The GitHub
+  access token is not stored. With the default `read:user` scope only public
+  repositories count; add `repo` to `GITHUB_OAUTH_SCOPES` for private ones.
+- **Membership on every request.** For a login JWT the API ignores any role or
+  repos in the token and reads `users.role` and `memberships` on each HTTP
+  request and on each WebSocket `subscribe`. Open WebSocket connections recheck
+  every 60 s and drop repositories that were revoked. Every read endpoint,
+  `POST /incidents/:id/summarize` and `POST /dlq/:id/replay` is limited to member
+  repositories; anything else answers 404, as if it did not exist.
+- **Roles.** `admin` (summaries, dead-letter replay) or `viewer`. Users listed in
+  `GITHUB_ADMIN_IDS` become admins at login; that list only promotes, so demote
+  with `UPDATE users SET role = 'viewer' WHERE github_id = ...`. The DB value
+  `member` is treated as viewer. The old `DLQ_ADMIN_TOKEN` is gone; replay needs
+  an admin JWT.
+- **Dev tokens.** `pnpm mint-dev-jwt --role admin [--repos 1,2]` still works
+  locally. Such tokens have no `uid`, so their claims are used as they are
+  (no `--repos` means every repository). Set `AUTH_DEV_TOKENS=false` in any shared
+  deployment to refuse them.
 
 Tests: `pnpm test` (no Docker needed), `pnpm test:e2e` (Docker, includes the
 replay test). `pnpm test:ui` runs the Playwright test (`apps/web/e2e/`) against

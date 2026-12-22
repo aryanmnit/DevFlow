@@ -31,8 +31,8 @@ export function isExpired(info: TokenInfo, nowMs = Date.now()): boolean {
   return info.exp * 1000 <= nowMs;
 }
 
-// Stored in localStorage for this local-only login page. A production
-// deployment should use GitHub OAuth with an httpOnly session cookie instead.
+// Stored in localStorage (GitHub login and pasted dev tokens alike); sent as a
+// bearer header, never as a cookie, so cross-site requests cannot use it.
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
   const t = window.localStorage.getItem(KEY);

@@ -7,6 +7,20 @@ import { createTestApp, token, type TestApp } from './support/test-app';
 
 const SECRET = 'test-webhook-secret';
 
+/**
+ * The middleware records on the response 'finish' event, which can run just after
+ * the client has the response. Waits (up to 2 s) until every expected line is present.
+ */
+async function metricsText(m: ApiMetrics, expected: (string | RegExp)[]): Promise<string> {
+  const deadline = Date.now() + 2000;
+  for (;;) {
+    const text = await m.registry.metrics();
+    const ok = expected.every((e) => (typeof e === 'string' ? text.includes(e) : e.test(text)));
+    if (ok || Date.now() > deadline) return text;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
 describe('API Prometheus metrics', () => {
   let t: TestApp;
   let metrics: ApiMetrics;
@@ -35,7 +49,7 @@ describe('API Prometheus metrics', () => {
     expect((await webhook('d-1')).status).toBe(202);
     expect((await webhook('d-2', 'sha256=00')).status).toBe(401);
     expect((await webhook('d-3')).status).toBe(429);
-    const text = await metrics.registry.metrics();
+    const text = await metricsText(metrics, ['devflow_webhooks_total{status="202"} 1', 'devflow_webhooks_total{status="401"} 1', 'devflow_webhooks_total{status="429"} 1']);
     expect(text).toContain('devflow_webhooks_total{status="202"} 1');
     expect(text).toContain('devflow_webhooks_total{status="401"} 1');
     expect(text).toContain('devflow_webhooks_total{status="429"} 1');
@@ -44,11 +58,13 @@ describe('API Prometheus metrics', () => {
   it('labels HTTP latency by route template, never the raw path', async () => {
     await request(t.app.getHttpServer()).get('/incidents/12345').set('Authorization', `Bearer ${token()}`);
     await request(t.app.getHttpServer()).get('/no/such/path/999');
-    const text = await metrics.registry.metrics();
+    const text = await metricsText(metrics, [/route="\/incidents\/:id",status="404"/, /route="unmatched",status="404"/]);
     expect(text).toMatch(/devflow_http_request_duration_seconds_count\{method="GET",route="\/incidents\/:id",status="404"\} 1/);
     expect(text).toMatch(/route="unmatched",status="404"/);
-    expect(text).not.toContain('12345');
-    expect(text).not.toContain('999');
+    // Every route label is a template or "unmatched"; raw ids and paths never appear.
+    const routes = new Set([...text.matchAll(/route="([^"]*)"/g)].map((m) => m[1]));
+    for (const r of routes) expect(r === 'unmatched' || !/\d/.test(r!)).toBe(true);
+    expect(routes.has('/no/such/path/999')).toBe(false);
   });
 
   it('serves the registry at GET /metrics only', async () => {

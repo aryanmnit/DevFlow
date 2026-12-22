@@ -1,6 +1,10 @@
 node_modules
 dist
 coverage
+
+# Kiro IDE workspace config (steering, specs) - local only
+.kiro/
+
 .env
 .env.*
 !.env.example

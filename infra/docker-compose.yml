@@ -4,7 +4,7 @@
 # Run from the repository root:
 #   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
 #
-# Init scripts in ./database (001-004) run only when the db-data volume is empty.
+# Init scripts in ./database (001-005) run only when the db-data volume is empty.
 # To re-apply the schema: docker compose -f infra/docker-compose.yml down -v
 #
 # The app services read the root .env at runtime (env_file) and override the

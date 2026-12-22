@@ -10,7 +10,8 @@
     "test:e2e": "pnpm -r --if-present run test:e2e",
     "test:ui": "pnpm --filter @devflow/web run test:ui",
     "lint": "pnpm -r --if-present run lint",
-    "mint-dev-jwt": "node --env-file=.env scripts/mint-dev-jwt.mjs"
+    "mint-dev-jwt": "node --env-file=.env scripts/mint-dev-jwt.mjs",
+    "grant-membership": "node --env-file=.env scripts/grant-membership.mjs"
   },
   "keywords": [],
   "author": "",

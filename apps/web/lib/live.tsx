@@ -6,7 +6,8 @@ import { api, API_URL } from './api';
 import { getToken } from './auth';
 import type { Service } from './types';
 
-export type LiveStatus = 'connecting' | 'live' | 'offline';
+/** idle: the user can see no repositories, so there is nothing to subscribe to. */
+export type LiveStatus = 'connecting' | 'live' | 'offline' | 'idle';
 
 const LiveContext = createContext<{ status: LiveStatus; lastUpdate: string | null }>({ status: 'offline', lastUpdate: null });
 
@@ -34,6 +35,11 @@ export function LiveUpdates({ children }: { children: ReactNode }) {
   const reposKey = repos.join(',');
   const reposRef = useRef<string[]>(repos);
   reposRef.current = repos;
+
+  const noRepos = services.isSuccess && reposKey === '';
+  useEffect(() => {
+    if (noRepos) setStatus('idle');
+  }, [noRepos]);
 
   useEffect(() => {
     if (!reposKey) return;

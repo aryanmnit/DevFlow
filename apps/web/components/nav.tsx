@@ -17,7 +17,10 @@ const STATUS_STYLE = {
   live: 'bg-emerald-500',
   connecting: 'bg-amber-400',
   offline: 'bg-slate-400',
+  idle: 'bg-slate-300',
 } as const;
+
+const STATUS_LABEL = { live: 'live', connecting: 'connecting', offline: 'offline', idle: 'no repositories' } as const;
 
 export function Nav() {
   const pathname = usePathname();
@@ -38,9 +41,9 @@ export function Nav() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-4 text-sm text-slate-500">
-          <span className="flex items-center gap-1.5" title="WebSocket status">
+          <span className="flex items-center gap-1.5" title={status === 'idle' ? 'You are not a member of any repository. An admin can grant access with pnpm grant-membership.' : 'WebSocket status'}>
             <span className={`h-2 w-2 rounded-full ${STATUS_STYLE[status]}`} />
-            {status}
+            {STATUS_LABEL[status]}
           </span>
           {info && (
             <span>

@@ -66,10 +66,13 @@ export class PgAccessStore extends AccessStore {
         [input.githubId, input.admin],
       );
       const { id, role } = user.rows[0]!;
-      await client.query('DELETE FROM memberships WHERE user_id = $1', [id]);
+      // Only GitHub-derived rows are replaced; admin grants (source 'manual',
+      // pnpm grant-membership) survive logins.
+      await client.query(`DELETE FROM memberships WHERE user_id = $1 AND source = 'github'`, [id]);
       await client.query(
-        `INSERT INTO memberships (user_id, repo_id)
-         SELECT $1, r.id FROM repositories r WHERE r.github_id = ANY($2::bigint[])`,
+        `INSERT INTO memberships (user_id, repo_id, source)
+         SELECT $1, r.id, 'github' FROM repositories r WHERE r.github_id = ANY($2::bigint[])
+         ON CONFLICT (user_id, repo_id) DO NOTHING`,
         [id, input.repoGithubIds],
       );
       await client.query('COMMIT');

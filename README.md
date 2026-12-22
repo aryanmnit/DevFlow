@@ -92,6 +92,14 @@ watch the incident open, the suspects rank, and the AI summary appear.
   every 60 s and drop repositories that were revoked. Every read endpoint,
   `POST /incidents/:id/summarize` and `POST /dlq/:id/replay` is limited to member
   repositories; anything else answers 404, as if it did not exist.
+- **Repositories GitHub cannot grant.** The simulator's repository (`devflow-sim/shop`)
+  is not a real GitHub repository, so a GitHub login gives no membership for it and the
+  dashboard shows no data (status "no repositories"). An admin grants it once, after the
+  user has signed in:
+  `pnpm grant-membership --github-user <login or numeric id> --repo devflow-sim/shop`
+  (`--revoke` removes it). These grants are stored with `source = 'manual'` and survive
+  later logins; GitHub-derived memberships are replaced on every login. Existing
+  databases need `infra/database/005_membership_source.sql` once (command in the file).
 - **Roles.** `admin` (summaries, dead-letter replay) or `viewer`. Users listed in
   `GITHUB_ADMIN_IDS` become admins at login; that list only promotes, so demote
   with `UPDATE users SET role = 'viewer' WHERE github_id = ...`. The DB value
